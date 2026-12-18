@@ -96,7 +96,7 @@
 
         try {
           if (!encrypted) {
-            const response = await fetch('./site.enc');
+            const response = await fetch('./site.enc?v=2');
             if (!response.ok) throw new Error('Site download failed');
             encrypted = new Uint8Array(await response.arrayBuffer());
           }
