@@ -1,7 +1,7 @@
 // Stand-in for the server, so the real dashboard can be tried on a static page.
 // The times are invented. Changes stay in this browser; nothing is sent or booked.
 (() => {
-const KEY = 'div-demo', FULL = 'div-demo-vol', ZONE = 'Europe/Brussels', HOUR = 3600, HOURS = 72
+const KEY = 'div-demo-3', FULL = 'div-demo-vol', ZONE = 'Europe/Brussels', HOUR = 3600, HOURS = 72
 const AGENDA = 'https://agenda.appoint.be/e/aHN0UVJrME14VXRZZjhHUXhFQzBIUWEvRkQyNEtvQ0dxbEgzdW84TkNqK2RtdmhXa2tPd0g4bTZIcWlvUDR6VzRIdHg2anZiY1JBK2xaRTNVZTlGY2tWWWZUZWtiR0RY'
 const START = {days:[1,4], reserve:[], start:'14:00', end:'16:00', preferred:['15:00','15:10'], daily:2, weekly:4, confirmed:{}}
 const LIMITS = {daily:2, weekly:14}
@@ -20,12 +20,12 @@ function week(day) {
   const thursday = plus(day, 4-weekday(day))
   return thursday.slice(0,4)+'-'+Math.floor((Date.parse(thursday)-Date.parse(thursday.slice(0,4)+'-01-01'))/6048e5)
 }
-// The invented free times are in the week of this Monday, some booked ones three weeks earlier.
+// The invented free times are in the week of this Monday, the booked ones in the week before.
 function monday(now=Date.now()/1000) {
   const day = plus(local(now).slice(0,10),52)
   return plus(day,(8-weekday(day))%7)
 }
-const settings = () => JSON.parse(localStorage.getItem(KEY)) || {...START, bookings:[plus(monday(),-21)+'T15:00',plus(monday(),-21)+'T15:10',plus(monday(),3)+'T15:30']}
+const settings = () => JSON.parse(localStorage.getItem(KEY)) || {...START, bookings:[-7,-4].flatMap(n => ['T15:00','T15:10'].map(t => plus(monday(),n)+t))}
 
 // The same choice as preferences.select() and ranked().
 function ranked(group, room, wanted) {
@@ -121,16 +121,11 @@ function valid(c) {
     && c.start <= a && a < b && b <= c.end && minutes(b)-minutes(a) === 10 && whole(c.daily,LIMITS.daily) && whole(c.weekly,LIMITS.weekly)
 }
 function save(data) {
-  const c = settings(), booked = new Set(c.bookings || [])
+  const c = settings()
   if (data.revision !== (c.revision || 0)) return 409
   if (data.action === 'settings') {
     for (const k of ['days','reserve','preferred','daily','weekly','start','end']) c[k] = data[k]
     if (!valid(c)) return 400
-  } else if (data.action === 'add' || data.action === 'remove') {
-    const hour = +data.slot.slice(11,13)
-    if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(data.slot) || data.slot < '2000' || hour < 6 || hour > 22) return 400
-    booked[data.action === 'add' ? 'add' : 'delete'](data.slot)
-    c.bookings = [...booked].sort()
   } else if (data.action === 'alerts') c.alerts = {on:data.on, topic:'jouw-naam-komt-hier'}
   else if (data.action === 'auto') c.auto = data.on
   else return 400
@@ -138,39 +133,15 @@ function save(data) {
   localStorage.setItem(KEY, JSON.stringify(c))
   return 200
 }
-// The same file as dashboard.calendar().
-function calendar(items) {
-  const stamp = new Date().toISOString().replace(/[-:]|\.\d+/g,'')
-  return ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//DIV Monitor//NL','CALSCALE:GREGORIAN',
-    'BEGIN:VTIMEZONE','TZID:Europe/Brussels','BEGIN:DAYLIGHT','DTSTART:19960331T020000',
-    'TZOFFSETFROM:+0100','TZOFFSETTO:+0200','RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU',
-    'END:DAYLIGHT','BEGIN:STANDARD','DTSTART:19961027T030000','TZOFFSETFROM:+0200',
-    'TZOFFSETTO:+0100','RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU','END:STANDARD','END:VTIMEZONE',
-    ...items.flatMap(s => { const at = s.replace(/[-:]/g,''); return ['BEGIN:VEVENT','UID:'+at+'@div-alken.local','DTSTAMP:'+stamp,
-      'DTSTART;TZID=Europe/Brussels:'+at+'00','DURATION:PT10M','SUMMARY:DIV Alken - Invoer inschrijving','CLASS:PRIVATE','END:VEVENT'] }),
-    'END:VCALENDAR',''].join('\r\n')
-}
-
 window.fetch = async (url, options={}) => {
   const answer = (body, status=200) => new Response(JSON.stringify(body), {status, headers:{'Content-Type':'application/json'}})
-  if (url === 'logout') { for (const k of [KEY,FULL]) localStorage.removeItem(k); return answer({}) }
   if (options.method !== 'POST') return answer(info())
   const status = save(JSON.parse(options.body))
   return answer({}, status)
 }
 // Show both faces of the calendar: with free times and fully booked.
 const face = document.querySelector('#face'), full = !!localStorage.getItem(FULL)
-face.textContent = full ? 'Toon vrije tijden' : 'Toon volboekt'
+face.textContent = full ? 'Vrije tijden' : 'Volboekt'
 face.onclick = () => { localStorage.setItem(FULL, full ? '' : '1'); location.reload() }
-document.addEventListener('click', e => {
-  const link = e.target.closest('a[href^="calendar.ics"]')
-  if (!link) return
-  e.preventDefault()
-  const one = new URL(link.href).searchParams.get('slot')
-  const file = document.createElement('a')
-  file.href = URL.createObjectURL(new Blob([calendar((settings().bookings || []).filter(s => !one || s === one))], {type:'text/calendar'}))
-  file.download = 'div-alken-demo.ics'
-  file.click()
-})
 window.demo = {select, summary, checks, info, valid}
 })()

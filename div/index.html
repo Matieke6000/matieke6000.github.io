@@ -6,101 +6,66 @@
 <meta name="theme-color" content="#e8ecfb">
 <meta name="robots" content="noindex,nofollow">
 <title>DIV Alken</title>
-<link rel="stylesheet" href="style.css?v=74a865edc8">
-<script defer src="demo.js?v=78bf6ff1bb"></script>
-<script defer src="app.js?v=8d6041a4fd"></script>
+<link rel="stylesheet" href="style.css?v=e550402ccf">
+<script defer src="demo.js?v=442fbaded9"></script>
+<script defer src="app.js?v=ee82642009"></script>
 </head>
 <body>
-<header><strong><b>DIV</b> Alken <small>demo</small></strong><button id="face" class="quiet"></button><button id="logout" class="quiet">Wissen</button></header>
+<header><strong><b>DIV</b> demo</strong><a id="site" class="quiet" target="_blank" rel="noopener noreferrer">DIV-website ↗</a><button id="face" class="quiet"></button></header>
 <main>
-<section class="hero" id="top" aria-labelledby="headline">
-  <div class="scene"><img src="roads.svg" alt=""></div>
-  <div class="status">
-    <h1 id="headline">Even laden…</h1>
-    <p id="summary"></p>
-    <p id="warning" role="status" hidden></p>
-  </div>
+<section class="hero" aria-labelledby="headline">
+  <h1 id="headline" aria-live="polite">Even laden…</h1>
   <div class="stage">
-    <div class="legend">
-      <h2>Wat betekenen de kleuren?</h2>
-      <ul>
-        <li><b class="tag own">✓ Geboekt</b><span>Deze afspraak hebt u al.</span></li>
-        <li><b class="tag fit">★ Past bij u</b><span>Nog vrij, op een dag en uur dat u wilt.</span></li>
-        <li><b class="tag other">Ook vrij</b><span>Nog vrij, maar niet op een dag of uur dat u wilt.</span></li>
-      </ul>
-    </div>
+    <ul class="legend">
+      <li class="own">Geboekt</li>
+      <li class="fit">Vrij, past bij u</li>
+      <li class="other">Vrij, past niet</li>
+    </ul>
     <div class="board">
       <div id="months" role="group" aria-label="Maand"></div>
       <div id="calendar"></div>
     </div>
-    <div id="day" aria-live="polite"></div>
-    <div id="upcoming"></div>
+    <div id="day" aria-live="polite" hidden></div>
   </div>
   <div class="switches">
-    <button id="alerts" role="switch" aria-checked="false"><span><strong>Bericht op uw telefoon</strong><small></small></span><i></i></button>
-    <button id="auto" role="switch" aria-checked="false"><span><strong>Automatisch boeken</strong><small></small></span><i></i></button>
+    <button id="alerts" role="switch" aria-checked="false"><span>Bericht op uw telefoon</span><i></i></button>
+    <button id="auto" role="switch" aria-checked="false"><span>Automatisch boeken<small>Werkt nog niet</small></span><i></i></button>
   </div>
   <div id="help" hidden></div>
   <a class="more" href="#more">Voorwaarden en meer</a>
 </section>
 
-<section class="rest" id="more" aria-labelledby="more-title">
-  <div class="intro">
-    <h2 id="more-title">Voorwaarden en meer</h2>
-    <p>Hier kiest u welke dagen en uren bij u passen. Dat hoeft maar één keer.</p>
-  </div>
-  <div class="panels">
-  <article class="conditions">
-    <h2>Wanneer wilt u een afspraak?</h2>
+<section class="panels" id="more" aria-label="Voorwaarden en meer">
+  <article>
+    <h2>Voorwaarden</h2>
     <div class="well tabs" role="group" aria-label="Soort dag">
       <button id="kind-days" aria-pressed="true">Liefst op</button><button id="kind-reserve" aria-pressed="false">Desnoods op</button>
     </div>
     <div id="weekdays" role="group"></div>
-    <p id="kind-note"></p>
-    <div class="line top"><span>Tussen</span><output id="window"></output></div>
+    <div class="line"><span>Tussen</span><output id="window"></output></div>
     <div class="range"><input id="start" type="range" step="10" aria-label="Vroegste uur"><input id="end" type="range" step="10" aria-label="Laatste uur"></div>
     <label class="line"><span>Het liefst om</span><select id="preferred"></select></label>
-    <div class="line top"><span>Hoeveel afspraken hoogstens?</span></div>
-    <div class="cards">
-      <button class="well option" data-daily="1" aria-pressed="false">1 per dag</button>
-      <button class="well option" data-daily="2" aria-pressed="false">2 per dag</button>
-      <div class="well option week" role="group" aria-label="Hoogstens per week"><button data-weekly="-1" aria-label="Eén minder per week">−</button><span><output id="weekly"></output> per week</span><button data-weekly="1" aria-label="Eén meer per week">+</button></div>
-    </div>
+    <div class="line"><span>Hoogstens per dag</span><div class="well stepper"><button data-daily="-1" aria-label="Eén minder per dag">−</button><output id="daily"></output><button data-daily="1" aria-label="Eén meer per dag">+</button></div></div>
+    <div class="line"><span>Hoogstens per week</span><div class="well stepper"><button data-weekly="-1" aria-label="Eén minder per week">−</button><output id="weekly"></output><button data-weekly="1" aria-label="Eén meer per week">+</button></div></div>
   </article>
 
-  <article class="bookings" id="bookings">
-    <h2>Uw geboekte afspraken</h2>
-    <div id="booked"></div>
-    <details><summary>Een afspraak toevoegen</summary>
-      <form id="book"><label>Dag en uur<input required name="slot" type="datetime-local"></label><button>Toevoegen</button></form>
-      <p>Voor afspraken die u al bij DIV hebt geboekt. Zo weten we hoeveel u er nog nodig hebt.</p>
-    </details>
-  </article>
-
-  <article class="moments">
-    <h2>Wanneer komt er meestal iets vrij?</h2>
+  <article>
+    <h2>Wanneer komt er iets vrij?</h2>
     <div class="well tabs" role="group" aria-label="Verdeling">
       <button data-by="part" aria-pressed="true">Deel van de dag</button><button data-by="weekday" aria-pressed="false">Dag van de week</button>
     </div>
     <div id="bars"></div>
-    <p id="visible"></p>
-    <details><summary>Alles wat al vrijkwam</summary><div id="periods"></div></details>
   </article>
 
-  <article class="checks">
+  <article>
     <h2>Controles</h2>
-    <p>Elk uur kijken we vanzelf bij DIV of er iets vrij is. U hoeft daar niets voor te doen.</p>
-    <div class="meters">
-      <div id="gauge"></div>
-      <div class="figures"><div><strong id="count">—</strong><span>keer gekeken</span></div><div><strong id="success">—</strong><span>daarvan gelukt</span></div></div>
-    </div>
-    <details><summary>Technische details</summary><div id="log"></div></details>
+    <div id="gauge"></div>
+    <div class="figures"><div><strong id="count">—</strong><span>keer gekeken</span></div><div><strong id="success">—</strong><span>gelukt</span></div></div>
+    <details><summary>Details</summary><div id="records"></div></details>
   </article>
-  </div>
-  <a class="more" href="#top">Terug naar de kalender</a>
-  <footer>Privéhulpmiddel voor DIV Alken, geen website van de overheid.</footer>
 </section>
 </main>
-<p id="toast" role="status"></p>
+<footer>Privéhulpmiddel, geen website van de overheid.</footer>
+<div id="toast" role="status"></div>
 </body>
 </html>
