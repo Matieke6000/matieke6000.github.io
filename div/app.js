@@ -2,7 +2,7 @@ const $ = q => document.querySelector(q), $$ = q => [...document.querySelectorAl
 const esc = x => String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const ZONE = 'Europe/Brussels', HORIZON = 63
 const DAYS = ['maandag','dinsdag','woensdag','donderdag','vrijdag','zaterdag','zondag']
-const PARTS = [['Nacht','0–6 u'],['Ochtend','6–12 u'],['Middag','12–18 u'],['Avond','18–24 u']]
+const PARTS = [['Nacht','0–6 uur'],['Ochtend','6–12 uur'],['Middag','12–18 uur'],['Avond','18–24 uur']]
 
 // Slots are Belgian wall time ("2027-02-15T15:00+01:00"), so date and time are read from the text.
 const dayOf = s => s.slice(0,10), timeOf = s => s.slice(11,16)
@@ -24,12 +24,17 @@ const today = () => dateOf(now())
 const when = t => (dateOf(t) === today() ? 'om ' : inZone(t,{weekday:'short',day:'numeric',month:'short'})+' om ')+hour(t)
 const table = (heads,rows,empty) => rows.length ? '<div class="scroll"><table><thead><tr>'+heads.map(h => '<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r => '<tr>'+r.map(v => '<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>' : '<p>'+empty+'</p>'
 
-let d, month, chosen, kind = 'days', by = 'part', help = '', queue = Promise.resolve(), hush
+let d, month, chosen, asking, kind = 'days', by = 'part', help = '', queue = Promise.resolve(), hush
 
-const free = () => (d.state.observed || []).filter(s => Date.parse(s)/1000 > now())
+const free = () => (d.state.observed || []).filter(s => Date.parse(s)/1000 > now() && !isBooked(s))
 const booked = () => d.config.bookings || []
 const fits = s => d.choices.includes(s)
 const isBooked = s => booked().includes(s.slice(0,16))
+const upcoming = () => booked().filter(s => dayOf(s) >= today())
+const count = (n,one,more) => n+' '+(n === 1 ? one : more)
+// Three colours, each with its own sign: booked, free and wanted, free.
+const TAGS = {own:'✓ ',fit:'★ ',other:''}
+const tag = (type,text) => '<b class="tag '+type+'">'+TAGS[type]+text+'</b>'
 
 // Replace a part only when it changed, and keep the keyboard focus on the same control.
 const drawn = {}
@@ -57,7 +62,7 @@ async function load() {
     if (!res.ok) throw Error()
     d = await res.json()
     render()
-  } catch { toast('Laden mislukt. Controleer je verbinding.', true) }
+  } catch { toast('Het laden lukt niet. Hebt u internet?', true) }
 }
 
 // One change at a time, each built on the newest settings.
@@ -66,7 +71,7 @@ function change(make, done='Opgeslagen') {
     try {
       const res = await fetch('api',{method:'POST',headers:{'Content-Type':'application/json','X-DIV':'1'},body:JSON.stringify({...make(d.config),revision:d.config.revision || 0})})
       if (res.ok) toast(done)
-      else toast(res.status === 409 ? 'Intussen elders gewijzigd. Probeer opnieuw.' : 'Dat kan niet. Kijk je dagen en uren na.', true)
+      else toast(res.status === 409 ? 'Er was net iets veranderd. Probeer het nog eens.' : 'Dat kan niet. Kijk de dagen en uren na.', true)
       await load()
     } catch { toast('Geen verbinding. Er is niets opgeslagen.', true) }
   })
@@ -80,10 +85,13 @@ function render() {
   const slots = free(), wanted = slots.filter(fits)
   const first = wanted[0] || slots[0]
   if (!chosen || ![...slots,...booked()].some(s => dayOf(s) === chosen)) chosen = first && dayOf(first)
-  month ||= (chosen || today()).slice(0,7)
+  month ||= (chosen || upcoming()[0] || today()).slice(0,7)
   renderStatus(slots, wanted)
+  // With nothing new, the booked appointments come first.
+  $('.stage').classList.toggle('empty',!slots.length)
   renderCalendar(slots)
   renderDay(slots)
+  renderUpcoming()
   renderSwitches()
   renderConditions()
   renderChecks()
@@ -93,18 +101,21 @@ function render() {
 }
 
 function renderStatus(slots, wanted) {
-  const s = d.state, seen = s.success, n = slots.length, w = wanted.length
-  $('#headline').textContent = !seen ? 'Nog niet gekeken'
-    : w ? w+(w === 1 ? ' tijd past' : ' tijden passen')+' voor jou'
-    : n ? n+(n === 1 ? ' afspraak vrij' : ' afspraken vrij')
-    : 'Geen afspraken vrij'
-  $('#summary').textContent = !seen ? 'De eerste controle moet nog gebeuren.'
-    : [w && n > w ? n+' vrij in totaal.' : n && !w ? 'Geen enkele past bij je voorwaarden.' : '', 'Gekeken '+when(seen)+'.', d.due ? 'Volgende keer '+when(d.due)+'.' : ''].filter(Boolean).join(' ')
+  const s = d.state, seen = s.success, n = slots.length, w = wanted.length, own = upcoming().length
+  $('#headline').textContent = !seen ? 'We hebben nog niet gekeken'
+    : w ? count(w,'nieuwe afspraak past','nieuwe afspraken passen')+' bij u'
+    : n ? count(n,'nieuwe afspraak vrij','nieuwe afspraken vrij')
+    : 'Geen nieuwe afspraken vrij'
+  $('#summary').textContent = [
+    !seen ? 'De eerste keer moet nog komen.' : w ? 'Tik op een dag met een ster om de uren te zien.' : n ? 'Ze vallen niet op een dag of uur dat u wilt.' : '',
+    !w && own ? 'U hebt zelf al '+count(own,'afspraak','afspraken')+' geboekt.' : '',
+    seen ? 'Laatst gekeken '+when(seen)+'.' : '',
+  ].filter(Boolean).join(' ')
   const failed = s.status && s.status !== 'ok'
-  const warning = s.blocked ? 'De site weigerde de toegang. De monitor staat stil tot je hem zelf hervat.'
-    : failed ? 'De laatste controle is mislukt.'+(seen ? ' Je ziet het vorige resultaat.' : '')
-    : !d.due ? 'De automatische controle staat uit.'
-    : seen && now()-seen > 7200 ? 'Dit resultaat is ouder dan twee uur.' : ''
+  const warning = s.blocked ? 'DIV laat ons niet meer kijken. Vraag hulp aan wie deze app beheert.'
+    : failed ? 'Kijken bij DIV lukte daarnet niet.'+(seen ? ' U ziet wat er de vorige keer vrij was.' : '')
+    : !d.due ? 'Het automatisch kijken staat uit. Vraag hulp aan wie deze app beheert.'
+    : seen && now()-seen > 7200 ? 'We hebben al meer dan twee uur niet kunnen kijken.' : ''
   $('#warning').textContent = warning
   $('#warning').hidden = !warning
 }
@@ -118,58 +129,66 @@ function renderCalendar(slots) {
   for (const day of [...Object.keys(dates),...Object.keys(own)]) if (day >= start) months.add(day.slice(0,7))
   put('#months',[...months].sort().map(m => {
     const n = slots.filter(s => s.startsWith(m)).length
-    return '<button data-month="'+m+'" aria-pressed="'+(m === month)+'">'+words(m+'-01',{month:'long',year:year(m+'-01')})+(n ? '<b aria-label="'+n+' vrij">'+n+'</b>' : '')+'</button>'
+    return '<button data-month="'+m+'" aria-pressed="'+(m === month)+'">'+words(m+'-01',{month:'long',year:year(m+'-01')})+(n ? '<b>'+n+' vrij</b>' : '')+'</button>'
   }).join(''))
-
   const tabs = $('#months'), tab = $('#months [aria-pressed=true]')
   tabs.scrollLeft = tab.offsetLeft-tabs.offsetLeft-(tabs.clientWidth-tab.offsetWidth)/2
 
-  const covered = day => day >= start && weekday(day) < 6 && (d.state.full ? day <= end : (d.state.coverage || []).includes(day))
-  const likes = d.config.preferred.map(minutes)
-  const distance = s => Math.min(...likes.map(m => Math.abs(m-minutes(timeOf(s)))))
-  let html = DAYS.map(n => '<span class="head">'+n.slice(0,2)+'</span>').join(''), full = false
+  let html = DAYS.map(n => '<span class="head">'+n.slice(0,2)+'</span>').join('')
   for (let i=1; i<weekday(month+'-01'); i++) html += '<span></span>'
   for (let day = month+'-01'; day.startsWith(month); day = plus(day,1)) {
-    const list = dates[day] || [], mine = own[day] || [], good = list.filter(fits).length, number = '<span class="number">'+(+day.slice(8))+'</span>'
-    const mark = mine.length ? '<span class="mark">✓</span>' : ''
-    if (!list.length && !mine.length) {
-      full ||= covered(day)
-      html += '<span class="cell'+(day < start ? ' past' : day === start ? ' today' : '')+(covered(day) ? ' none' : '')+'">'+number+'</span>'
+    const list = dates[day] || [], mine = (own[day] || []).length, good = list.filter(fits).length, rest = list.length-good
+    const number = '<span class="number">'+(+day.slice(8))+'</span>'
+    if (!list.length && !mine) {
+      html += '<span class="cell'+(day < start ? ' past' : day === start ? ' today' : '')+'">'+number+'</span>'
       continue
     }
-    // Six bars fit: those nearest to the wanted time. Taller is nearer.
-    const shown = [...list].sort((a,b) => fits(b)-fits(a) || distance(a)-distance(b)).slice(0,6).sort()
-    const label = long(day)+': '+(list.length ? list.length+' vrij, '+good+(good === 1 ? ' past' : ' passen') : '')+(mine.length ? (list.length ? ', ' : '')+mine.length+' geboekt' : '')
-    html += '<button class="cell free" data-day="'+day+'" aria-pressed="'+(day === chosen)+'" aria-label="'+label+'">'+number+(list.length ? '<span class="amount">'+list.length+'</span>' : '')+mark
-      +'<span class="bars">'+shown.map(s => '<i class="'+(fits(s) ? 'fit' : '')+'" data-h="'+Math.round(100-Math.min(70,distance(s)/3))+'"></i>').join('')+'</span></button>'
+    const label = [mine && mine+' geboekt',good && good+(good === 1 ? ' past' : ' passen')+' bij u',rest && rest+' ook vrij'].filter(Boolean).join(', ')
+    html += '<button class="cell busy" data-day="'+day+'" aria-pressed="'+(day === chosen)+'" aria-label="'+long(day)+': '+label+'">'+number
+      +(mine ? tag('own','<i>'+mine+'</i><em>geboekt</em>') : '')+(good ? tag('fit',good+'<em> vrij</em>') : '')+(rest ? tag('other',rest+'<em> vrij</em>') : '')+'</button>'
   }
   put('#calendar',html)
-  put('#legend',slots.length ? '<span><i class="fit"></i>past bij jou</span><span><i></i>andere vrije tijd</span>' : full ? '<span><i class="none"></i>bekeken, niets vrij</span>' : '')
 }
 
 function renderDay(slots) {
-  const site = '<a class="go" href="'+esc(d.url)+'" target="_blank" rel="noopener noreferrer">'
+  const site = text => '<a class="go" href="'+esc(d.url)+'" target="_blank" rel="noopener noreferrer"'+(text ? ' data-go>'+text : '>Zelf kijken bij DIV')+'</a>'
+  const open = slots.filter(s => dayOf(s) === chosen), mine = booked().filter(s => dayOf(s) === chosen)
+  if (!open.length) asking = false
   if (!chosen) {
-    put('#day','<p class="nothing">'+(d.config.alerts?.on ? 'Je krijgt een melding zodra er iets vrijkomt.' : 'Zet de melding aan, dan hoor je het zodra er iets vrijkomt.')+'</p>'+site+'Zelf kijken bij DIV</a>')
+    put('#day',(d.state.success ? '<h2>Geen nieuwe afspraken</h2><p>Bij DIV is nu niets vrij.' : '<h2>Nieuwe afspraken</h2><p>Nog niet bekend.')+(d.config.alerts?.on ? ' U krijgt een bericht zodra er iets vrijkomt.' : ' Zet het bericht op uw telefoon aan, dan hoort u het zodra er iets vrijkomt.')+'</p>'+site())
     return
   }
-  const open = slots.filter(s => dayOf(s) === chosen && !isBooked(s)), mine = booked().filter(s => dayOf(s) === chosen)
+  // Booking happens at DIV, so ask afterwards which time it became.
+  if (asking) {
+    put('#day','<h2>Is het boeken gelukt?</h2><p>Tik op het uur dat u bij DIV hebt geboekt op '+long(chosen)+'.</p><div class="choices">'
+      +open.map(s => '<button data-book="'+s.slice(0,16)+'">'+timeOf(s)+'</button>').join('')+'</div><button class="quiet" data-done>'+(mine.length ? 'Klaar' : 'Nee, ik heb niets geboekt')+'</button>')
+    return
+  }
   put('#day','<h2>'+long(chosen)+'</h2><ul>'
-    +mine.map(s => '<li class="own"><strong>'+timeOf(s)+'</strong><span>Geboekt</span></li>').join('')
-    +open.map(s => '<li class="'+(fits(s) ? 'fit' : '')+'"><strong>'+timeOf(s)+'</strong>'+(fits(s) ? '<span>past</span>' : '')+'<button class="quiet" data-book="'+s.slice(0,16)+'" aria-label="'+timeOf(s)+' heb ik geboekt">Geboekt?</button></li>').join('')
-    +'</ul>'+(open.length ? site+'Boeken bij DIV</a>' : ''))
+    +mine.map(s => '<li>'+tag('own',timeOf(s))+'<span>geboekt</span></li>').join('')
+    +open.map(s => fits(s) ? '<li>'+tag('fit',timeOf(s))+'<span>past bij u</span></li>' : '<li>'+tag('other',timeOf(s))+'<span>ook vrij</span></li>').join('')
+    +'</ul>'+(open.length ? site('Boeken bij DIV')+'<p class="hint">De website van DIV gaat open. Daar boekt u zelf.</p>' : ''))
+}
+
+function renderUpcoming() {
+  const days = {}
+  for (const s of upcoming()) (days[dayOf(s)] ||= []).push(s)
+  const list = Object.entries(days)
+  put('#upcoming','<h2>Al geboekt</h2>'+(list.length
+    ? '<ul>'+list.slice(0,4).map(([day,times]) => '<li><span>'+words(day,{weekday:'short',day:'numeric',month:'long',year:year(day)})+'</span>'+times.map(s => tag('own',timeOf(s))).join('')+'</li>').join('')+'</ul>'+(list.length > 4 ? '<p>En nog '+count(list.length-4,'dag','dagen')+'.</p>' : '')
+    : '<p>U hebt nog geen afspraken geboekt.</p>')+'<a class="quiet" href="#bookings">Aanpassen</a>')
 }
 
 function renderSwitches() {
   const a = d.config.alerts || {}, auto = !!d.config.auto
   const set = (id,on,text) => { $(id).setAttribute('aria-checked',on); $(id+' small').textContent = text }
-  set('#alerts',!!a.on,a.on ? 'Aan, bij elke vrije tijd' : 'Uit')
-  set('#auto',auto,auto ? 'In voorbereiding, boekt nog niet' : 'Uit, boekt nog niet')
+  set('#alerts',!!a.on,a.on ? 'Aan: u hoort het als er iets vrijkomt' : 'Uit')
+  set('#auto',auto,auto ? 'Aangevraagd, boekt nog niet zelf' : 'Uit, boekt nog niet zelf')
   const text = {
-    alerts:a.on && '<h2>Zo krijg je de meldingen</h2><ol><li>Installeer de gratis app <strong>ntfy</strong> uit de App Store of Play Store.</li><li>Tik in de app op + en vul deze naam in:<br><code>'+esc(a.topic)+'</code></li></ol><p>Wie deze naam kent, kan meelezen. Er staan alleen vrije tijden in.</p><button data-trial>Stuur proefmelding</button> ',
+    alerts:a.on && '<h2>Zo krijgt u de berichten</h2><ol><li>Zet de gratis app <strong>ntfy</strong> op uw telefoon, uit de App Store of Play Store.</li><li>Open de app, tik op + en vul deze naam in:<br><code>'+esc(a.topic)+'</code></li><li>Tik hieronder op “Stuur een proefbericht”.</li></ol><p>Geef deze naam aan niemand door. Wie hem kent, kan uw berichten lezen.</p><button data-trial>Stuur een proefbericht</button> ',
     auto:auto && '<h2>Automatisch boeken werkt nog niet</h2><p>'+(d.form
-      ? 'Het formulier van DIV is bekeken '+when(Date.parse(d.form.at)/1000)+'. '+(d.form.captcha ? 'Er zit een CAPTCHA op, dus automatisch boeken kan niet. ' : '')+'Het vraagt: '+d.form.fields.map(f => esc(f.label || f.type)+(f.required ? ' (verplicht)' : '')).join(', ')+'.'
-      : 'Bij de eerste vrije tijd opent de monitor één keer het formulier van DIV, om te zien wat het vraagt. Er wordt niets ingevuld of verstuurd. Die ene tijd kan daardoor even bezet lijken voor anderen.')+'</p><p>Later boekt dit alleen tijden die bij je voorwaarden passen.</p>',
+      ? 'We hebben het formulier van DIV bekeken. '+(d.form.captcha ? 'DIV controleert of een mens het invult, dus vanzelf boeken kan niet. ' : '')+'DIV vraagt: '+d.form.fields.map(f => esc(f.label || f.type)+(f.required ? ' (verplicht)' : '')).join(', ')+'.'
+      : 'Bij de eerste vrije tijd openen we één keer het formulier van DIV, om te zien wat het vraagt. Er wordt niets ingevuld of verstuurd. Die ene tijd kan daardoor even bezet lijken voor anderen.')+'</p><p>Boek dus voorlopig altijd zelf. Later boekt de app alleen tijden met een ster.</p>',
   }[help]
   $('#help').hidden = !text
   put('#help',text ? text+'<button class="quiet" data-close>Sluiten</button>' : '')
@@ -178,9 +197,9 @@ function renderSwitches() {
 function renderConditions() {
   const c = d.config
   for (const k of ['days','reserve']) $('#kind-'+k).setAttribute('aria-pressed',kind === k)
-  $('#weekdays').setAttribute('aria-label',kind === 'days' ? 'Voorkeursdagen' : 'Reservedagen')
+  $('#weekdays').setAttribute('aria-label',kind === 'days' ? 'Liefst op' : 'Desnoods op')
   put('#weekdays',DAYS.map((n,i) => '<button data-weekday="'+(i+1)+'" aria-pressed="'+c[kind].includes(i+1)+'" aria-label="'+n+'">'+n.slice(0,2)+'</button>').join(''))
-  $('#kind-note').textContent = kind === 'days' ? 'Deze dagen krijgen voorrang.' : c.reserve.length ? 'Alleen als er op je voorkeursdagen te weinig vrij is.' : 'Geen reservedagen. Tik een dag aan om er een te kiezen.'
+  $('#kind-note').textContent = kind === 'days' ? 'Op de blauwe dagen wilt u het liefst een afspraak.' : c.reserve.length ? 'De blauwe dagen tellen alleen mee als er op uw gewone dagen te weinig vrij is.' : 'Nu geen. Tik op een dag die ook mag als het moet.'
   $$('[data-daily]').forEach(e => e.setAttribute('aria-pressed',+e.dataset.daily === c.daily))
   $('#weekly').textContent = c.weekly
   $('[data-weekly="-1"]').disabled = c.weekly <= 1
@@ -195,7 +214,7 @@ function renderConditions() {
 }
 function drawWindow(from,to) {
   const {min,max} = $('#start'), at = m => (m-min)/(max-min)
-  $('#window').textContent = clock(from)+' – '+clock(to)
+  $('#window').textContent = clock(from)+' en '+clock(to)+' uur'
   $('.range').style.setProperty('--from',at(from))
   $('.range').style.setProperty('--to',at(to))
 }
@@ -209,9 +228,9 @@ function renderChecks() {
   const arc = (a,b,r) => 'M'+spot(a,r)+'A'+r+' '+r+' 0 0 1 '+spot(b,r)
   const left = Math.max(0,Math.round((d.due-now())/60))
   put('#gauge','<svg viewBox="0 0 240 122" role="img" aria-label="'+(active ? 'Volgende controle over '+left+' minuten' : 'Geen controle gepland')+'">'
-    +'<path class="track" d="'+arc(0,1,96)+'"/>'
-    +(active ? '<path class="gone" d="'+arc(0,Math.max(.01,part-.025),104)+'"/><path class="todo" d="'+arc(Math.min(.99,part+.025),1,104)+'"/><path class="needle" d="M'+spot(part,94)+'L'+spot(part,112)+'"/>' : '<path class="idle" d="'+arc(0,1,104)+'"/>')
-    +'</svg><div class="times"><div><strong class="warm">'+(last ? hour(last) : '—')+'</strong><span>Laatste</span></div><div><strong class="cool">'+(d.due ? hour(d.due) : '—')+'</strong><span>Volgende</span></div></div>')
+    +'<path class="track" d="'+arc(0,1,104)+'"/>'
+    +(!active ? '' : '<path class="gone" d="'+arc(0,Math.max(.01,part-.025),104)+'"/><path class="needle" d="M'+spot(part,94)+'L'+spot(part,114)+'"/>')
+    +'</svg><div class="times"><div><strong>'+(last ? hour(last) : '—')+'</strong><span>laatst gekeken</span></div><div><strong>'+(d.due ? hour(d.due) : '—')+'</strong><span>volgende keer</span></div></div>')
 }
 
 function renderMoments() {
@@ -224,26 +243,27 @@ function renderMoments() {
   $('#bars').className = by
   put('#bars',names.map(([name,note],i) => '<div><span class="column"><strong>'+counts[i]+'</strong><i data-h="'+Math.round(counts[i]/top*100)+'"></i></span><span>'+name+'</span>'+(note ? '<small>'+note+'</small>' : '')+'</div>').join(''))
   const m = Math.round(d.median || 0)
-  $('#visible').textContent = !known.length ? 'Nog geen vrije tijden gezien.'
-    : d.closed && m < 60 ? 'Een vrije tijd is meestal binnen het uur weer weg.'
-    : d.closed ? 'Een vrije tijd blijft meestal zo\'n '+(m < 90 ? m+' minuten' : (m/60).toLocaleString('nl-BE',{maximumFractionDigits:1})+' uur')+' staan.'
-    : 'Aantal keer dat er een tijd vrijkwam.'
+  $('#visible').textContent = !known.length ? 'We hebben nog niets zien vrijkomen.'
+    : d.closed && m < 60 ? 'Wat vrijkomt, is meestal binnen het uur weer weg.'
+    : d.closed ? 'Wat vrijkomt, is meestal na ongeveer '+(m < 90 ? m+' minuten' : (m/60).toLocaleString('nl-BE',{maximumFractionDigits:1})+' uur')+' weer weg.'
+    : 'Zo vaak kwam er al iets vrij.'
 }
 
 function renderBookings() {
   const list = booked()
-  put('#booked',list.length ? '<ul>'+list.map(s => '<li><strong>'+words(dayOf(s),{weekday:'short',day:'numeric',month:'short',year:year(dayOf(s))})+', '+timeOf(s)+'</strong><a href="calendar.ics?slot='+encodeURIComponent(s)+'" aria-label="'+s.replace('T',' ')+' in je agenda zetten">Agenda</a><button class="quiet" data-remove="'+s+'" aria-label="'+s.replace('T',' ')+' verwijderen">Verwijder</button></li>').join('')+'</ul>'+(list.length > 1 ? '<a href="calendar.ics">Alles in je agenda</a>' : '')
-    : '<p>Nog geen. Tik bij een vrije tijd op “Geboekt?” als je die bij DIV hebt vastgelegd.</p>')
+  put('#booked',list.length ? '<ul>'+list.map(s => '<li><strong>'+words(dayOf(s),{weekday:'short',day:'numeric',month:'short',year:year(dayOf(s))})+', '+timeOf(s)+'</strong><a href="calendar.ics?slot='+encodeURIComponent(s)+'" aria-label="'+s.replace('T',' ')+' in uw agenda zetten">In agenda</a><button class="quiet" data-remove="'+s+'" aria-label="'+s.replace('T',' ')+' verwijderen">Verwijder</button></li>').join('')+'</ul>'+(list.length > 1 ? '<a href="calendar.ics">Alles in uw agenda zetten</a>' : '')
+    : '<p>U hebt nog geen afspraken geboekt.</p>')
 }
 
 function renderRecords() {
-  put('#periods',(d.closed ? '<p>Verdwenen betekent niet altijd geboekt. Er wordt één keer per uur gekeken.</p>' : '')+table(['Afspraak','Eerst gezien','Laatst gezien','Weg sinds'],
+  put('#periods',(d.closed ? '<p>We kijken één keer per uur. Wat weg is, heeft meestal iemand anders geboekt.</p>' : '')+table(['Afspraak','Kwam vrij','Laatst gezien','Weg sinds'],
     d.periods.map(p => [moment(p.slot),p.cut ? 'Vroeger' : moment(p.first),moment(p.last),p.gone ? moment(p.gone) : 'Nog niet']),'Nog geen vrije tijden gezien.'))
   put('#log',table(['Tijd','Resultaat','Duur','Vrij','Past','Stappen'],
     d.runs.map(r => [moment(r.at),esc(r.status),r.seconds === undefined ? '—' : r.seconds+' s',r.full ? 'Volboekt' : r.observed?.length ?? '—',r.matches?.length ?? '—',(r.trace || []).map(esc).join('<br>') || '—']),'Nog geen controles.'))
 }
 
 document.onclick = async e => {
+  if (e.target.closest('[data-go]')) return setTimeout(() => { asking = true; renderDay(free()) },300)
   const b = e.target.closest('button')
   if (!b || !d && b.id !== 'logout') return
   const x = b.dataset, a = d?.config.alerts || {}
@@ -251,20 +271,21 @@ document.onclick = async e => {
     await fetch('logout',{method:'POST',headers:{'Content-Type':'application/json','X-DIV':'1'},body:'{}'})
     return location.reload()
   }
-  if (x.month) { month = x.month; chosen = [...free().filter(fits),...free(),...booked()].map(dayOf).find(day => day.startsWith(month)) || chosen; renderCalendar(free()); renderDay(free()) }
-  if (x.day) { chosen = x.day; renderCalendar(free()); renderDay(free()) }
-  if (x.book) change(() => ({action:'add',slot:x.book}),'Genoteerd bij je boekingen')
-  if (x.remove && confirm('Deze boeking hier verwijderen? Bij DIV blijft ze staan.')) change(() => ({action:'remove',slot:x.remove}),'Verwijderd')
+  if (x.month) { month = x.month; asking = false; chosen = [...free().filter(fits),...free(),...booked()].map(dayOf).find(day => day.startsWith(month)) || chosen; renderCalendar(free()); renderDay(free()) }
+  if (x.day) { chosen = x.day; asking = false; renderCalendar(free()); renderDay(free()) }
+  if (x.book) change(() => ({action:'add',slot:x.book}),'Staat bij uw geboekte afspraken')
+  if (x.done !== undefined) { asking = false; renderDay(free()) }
+  if (x.remove && confirm('Deze afspraak uit de lijst halen? Bij DIV blijft ze gewoon staan.')) change(() => ({action:'remove',slot:x.remove}),'Uit de lijst gehaald')
   if (b.id === 'alerts') { help = a.on ? '' : 'alerts'; change(c => ({action:'alerts',on:!c.alerts?.on})) }
   if (b.id === 'auto') { help = d.config.auto ? '' : 'auto'; change(c => ({action:'auto',on:!c.auto})) }
-  if (x.trial !== undefined) change(() => ({action:'alerts',on:true}),'Proefmelding aangevraagd')
+  if (x.trial !== undefined) change(() => ({action:'alerts',on:true}),'Het proefbericht komt eraan')
   if (x.close !== undefined) { help = ''; renderSwitches() }
   if (b.id.startsWith('kind-')) { kind = b.id.slice(5); renderConditions() }
   if (x.weekday) {
     const n = +x.weekday, other = kind === 'days' ? 'reserve' : 'days'
     const next = d.config[kind].includes(n) ? d.config[kind].filter(v => v !== n) : [...d.config[kind],n].sort()
     const rest = d.config[other].filter(v => v !== n)
-    if (!(kind === 'days' ? next : rest).length) return toast('Kies minstens één voorkeursdag.',true)
+    if (!(kind === 'days' ? next : rest).length) return toast('Kies minstens één dag waarop u het liefst een afspraak wilt.',true)
     settings(() => ({[kind]:next,[other]:rest}))
   }
   if (x.daily) settings(() => ({daily:+x.daily}))
@@ -274,7 +295,7 @@ document.onclick = async e => {
 document.onsubmit = e => {
   e.preventDefault()
   const slot = e.target.slot.value
-  change(() => ({action:'add',slot}),'Genoteerd bij je boekingen')
+  change(() => ({action:'add',slot}),'Staat bij uw geboekte afspraken')
   e.target.reset()
 }
 // Keep ten minutes between the handles, and the wanted pair between them.

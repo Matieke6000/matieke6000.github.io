@@ -20,7 +20,12 @@ function week(day) {
   const thursday = plus(day, 4-weekday(day))
   return thursday.slice(0,4)+'-'+Math.floor((Date.parse(thursday)-Date.parse(thursday.slice(0,4)+'-01-01'))/6048e5)
 }
-const settings = () => JSON.parse(localStorage.getItem(KEY)) || {...START}
+// The invented free times are in the week of this Monday, some booked ones three weeks earlier.
+function monday(now=Date.now()/1000) {
+  const day = plus(local(now).slice(0,10),52)
+  return plus(day,(8-weekday(day))%7)
+}
+const settings = () => JSON.parse(localStorage.getItem(KEY)) || {...START, bookings:[plus(monday(),-21)+'T15:00',plus(monday(),-21)+'T15:10',plus(monday(),3)+'T15:30']}
 
 // The same choice as preferences.select() and ranked().
 function ranked(group, room, wanted) {
@@ -68,8 +73,7 @@ function select(slots, c, now) {
 // Three days of invented hourly checks, counted back from now.
 function checks(now, booked=false) {
   const last = Math.floor((now-1020)/HOUR)*HOUR+1020
-  let first = plus(local(now).slice(0,10), 52)
-  first = plus(first, (8-weekday(first))%7)
+  const first = monday(now)
   const dates = [0,1,2,3,4,5,6].map(n => plus(first,n))
   // weekday in that week, time, hours ago it appeared, hours ago it was gone
   const plan = [
