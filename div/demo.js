@@ -1,7 +1,8 @@
 // Stand-in for the server, so the real dashboard can be tried on a static page.
 // The times are invented. Changes stay in this browser; nothing is sent or booked.
 (() => {
-const KEY = 'div-demo', ZONE = 'Europe/Brussels', HOUR = 3600, HOURS = 72
+const KEY = 'div-demo', FULL = 'div-demo-vol', ZONE = 'Europe/Brussels', HOUR = 3600, HOURS = 72
+const AGENDA = 'https://agenda.appoint.be/e/aHN0UVJrME14VXRZZjhHUXhFQzBIUWEvRkQyNEtvQ0dxbEgzdW84TkNqK2RtdmhXa2tPd0g4bTZIcWlvUDR6VzRIdHg2anZiY1JBK2xaRTNVZTlGY2tWWWZUZWtiR0RY'
 const START = {days:[1,4], reserve:[], start:'14:00', end:'16:00', preferred:['15:00','15:10'], daily:2, weekly:4, confirmed:{}}
 const LIMITS = {daily:2, weekly:14}
 const pad = n => String(n).padStart(2,'0')
@@ -65,7 +66,7 @@ function select(slots, c, now) {
 }
 
 // Three days of invented hourly checks, counted back from now.
-function checks(now) {
+function checks(now, booked=false) {
   const last = Math.floor((now-1020)/HOUR)*HOUR+1020
   let first = plus(local(now).slice(0,10), 52)
   first = plus(first, (8-weekday(first))%7)
@@ -80,7 +81,7 @@ function checks(now) {
     const row = {at:last-ago*HOUR, status:'ok', seconds:+(3.4+ago%7/5).toFixed(2), trace:['0.6s document HTTP 200']}
     rows.push(row)
     if (ago === 38) { row.status = 'agenda TimeoutError'; row.seconds = 41.2; continue }
-    const observed = plan.filter(p => p[2] >= ago && p[3] < ago).map(p => slot(dates[p[0]],p[1])).sort()
+    const observed = plan.filter(p => p[2] >= ago && p[3] < ago && !(booked && ago < 3)).map(p => slot(dates[p[0]],p[1])).sort()
     row.trace.push('2.6s klik Ga naar de eerst mogelijke afspraak', observed.length ? '3.4s '+observed.length+' vrij' : '3.4s melding: volledig volboekt')
     Object.assign(row, {observed, coverage:observed.length ? dates : [], full:!observed.length, matches:select(observed,START,row.at), revision:0})
   }
@@ -106,8 +107,8 @@ function summary(rows) {
     median:n ? (spans[Math.floor((n-1)/2)]+spans[Math.floor(n/2)])/2 : null, closed:n, censored:Object.keys(active).length}
 }
 function info(now=Date.now()/1000) {
-  const rows = checks(now), last = rows.at(-1), config = settings()
-  return {state:{...last, checked:last.at, success:last.at}, config, form:null, choices:select(last.observed,config,now), due:last.at+HOUR, limits:LIMITS, ...summary(rows)}
+  const rows = checks(now, !!localStorage.getItem(FULL)), last = rows.at(-1), config = settings()
+  return {state:{...last, checked:last.at, success:last.at}, config, form:null, url:AGENDA, choices:select(last.observed,config,now), due:last.at+HOUR, limits:LIMITS, ...summary(rows)}
 }
 
 function valid(c) {
@@ -148,11 +149,15 @@ function calendar(items) {
 
 window.fetch = async (url, options={}) => {
   const answer = (body, status=200) => new Response(JSON.stringify(body), {status, headers:{'Content-Type':'application/json'}})
-  if (url === 'logout') { localStorage.removeItem(KEY); return answer({}) }
+  if (url === 'logout') { for (const k of [KEY,FULL]) localStorage.removeItem(k); return answer({}) }
   if (options.method !== 'POST') return answer(info())
   const status = save(JSON.parse(options.body))
   return answer({}, status)
 }
+// Show both faces of the calendar: with free times and fully booked.
+const face = document.querySelector('#face'), full = !!localStorage.getItem(FULL)
+face.textContent = full ? 'Toon vrije tijden' : 'Toon volboekt'
+face.onclick = () => { localStorage.setItem(FULL, full ? '' : '1'); location.reload() }
 document.addEventListener('click', e => {
   const link = e.target.closest('a[href^="calendar.ics"]')
   if (!link) return

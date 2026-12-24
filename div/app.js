@@ -1,88 +1,299 @@
-const $=q=>document.querySelector(q), tabs=['Overzicht','Boekingen','Voorwaarden','Inzichten','Ontwikkelaar']
-const days=['Maandag','Dinsdag','Woensdag','Donderdag','Vrijdag','Zaterdag','Zondag']
-const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
-const fmt=(t,year=true)=>t?new Date(typeof t==='number'?t*1000:t).toLocaleString('nl-BE',{timeZone:'Europe/Brussels',weekday:'short',day:'numeric',month:'short',year:year?'numeric':undefined,hour:'2-digit',minute:'2-digit'}):'—'
-const tile=(a,b,c)=>'<div class="tile"><small>'+a+'</small><strong>'+b+'</strong><small>'+c+'</small></div>'
-const grid=(...items)=>'<div class="grid">'+items.join('')+'</div>'
-const table=(cols,rows,empty='Nog geen gegevens')=>rows.length?'<table><thead><tr>'+cols.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table>':'<p class="empty">'+empty+'</p>'
-const card=(title,body)=>'<article><h2>'+title+'</h2>'+body+'</article>'
-const field=(text,name,type,val,attrs='')=>'<label>'+text+'<input required name="'+name+'" type="'+type+'" value="'+esc(val)+'" '+attrs+'></label>'
-let page=0,d
-async function load(){
- try{
-  const res=await fetch('api')
-  if(res.status===401) return location.reload()
-  if(!res.ok) throw Error()
-  d=await res.json()
-  render()
- }catch{$('aside').textContent='Laden mislukt. Controleer de verbinding en vernieuw.'}
+const $ = q => document.querySelector(q), $$ = q => [...document.querySelectorAll(q)]
+const esc = x => String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const ZONE = 'Europe/Brussels', HORIZON = 63
+const DAYS = ['maandag','dinsdag','woensdag','donderdag','vrijdag','zaterdag','zondag']
+const PARTS = [['Nacht','0–6 u'],['Ochtend','6–12 u'],['Middag','12–18 u'],['Avond','18–24 u']]
+
+// Slots are Belgian wall time ("2027-02-15T15:00+01:00"), so date and time are read from the text.
+const dayOf = s => s.slice(0,10), timeOf = s => s.slice(11,16)
+const minutes = t => +t.slice(0,2)*60 + +t.slice(3,5)
+const clock = m => String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')
+const noon = day => new Date(day+'T12:00Z')
+const plus = (day,n) => new Date(+noon(day)+n*864e5).toISOString().slice(0,10)
+const weekday = day => noon(day).getUTCDay() || 7
+// The year only matters when it is far away.
+const year = day => day < plus(today(),330) ? undefined : 'numeric'
+const words = (day,o) => noon(day).toLocaleDateString('nl-BE',{timeZone:'UTC',...o})
+const long = day => words(day,{weekday:'long',day:'numeric',month:'long'})
+const inZone = (t,o) => new Date(typeof t === 'number' ? t*1000 : t).toLocaleString('nl-BE',{timeZone:ZONE,...o})
+const moment = t => t ? inZone(t,{weekday:'short',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}) : '—'
+const hour = t => inZone(t,{hour:'2-digit',minute:'2-digit'})
+const dateOf = t => new Date(t*1000).toLocaleDateString('sv-SE',{timeZone:ZONE})
+const now = () => Date.now()/1000
+const today = () => dateOf(now())
+const when = t => (dateOf(t) === today() ? 'om ' : inZone(t,{weekday:'short',day:'numeric',month:'short'})+' om ')+hour(t)
+const table = (heads,rows,empty) => rows.length ? '<div class="scroll"><table><thead><tr>'+heads.map(h => '<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r => '<tr>'+r.map(v => '<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>' : '<p>'+empty+'</p>'
+
+let d, month, chosen, kind = 'days', by = 'part', help = '', queue = Promise.resolve(), hush
+
+const free = () => (d.state.observed || []).filter(s => Date.parse(s)/1000 > now())
+const booked = () => d.config.bookings || []
+const fits = s => d.choices.includes(s)
+const isBooked = s => booked().includes(s.slice(0,16))
+
+// Replace a part only when it changed, and keep the keyboard focus on the same control.
+const drawn = {}
+function put(root, html) {
+  if (drawn[root] === html) return
+  drawn[root] = html
+  const box = $(root), active = box.contains(document.activeElement) && [...document.activeElement.attributes].find(a => a.name.startsWith('data-'))
+  box.innerHTML = html
+  // The page may not contain inline styles, so measures are set from here.
+  for (const e of box.querySelectorAll('[data-h]')) e.style.setProperty('--h',e.dataset.h+'%')
+  if (active) box.querySelector('['+active.name+'="'+CSS.escape(active.value)+'"]')?.focus({preventScroll:true})
 }
-function render(){
- const {config:c,state:s,choices,count,runs,periods,closed,censored}=d
- const bookings=c.bookings||[], seen=s.observed||[], rev=c.revision||0
- const ok=s.status==='ok', latest=s.success, old=!ok||Date.now()/1000-latest>7200
- $('nav').innerHTML=tabs.map((x,i)=>'<button data-page="'+i+'" class="'+(page===i?'on':'')+'">'+x+'</button>').join('')
- let html='<h1>'+['Afspraken in Alken','Mijn boekingen','Voorwaarden','Beschikbaarheid','Ontwikkelaarslog'][page]+'</h1>'
- if(page===0){
-  html+=grid(tile('Passend',latest?choices.length:'—','volgens je voorwaarden'),tile('Waargenomen',latest?seen.length:'—','laatste geldige meting'),tile('Boekingen',bookings.length,'zelf geregistreerd'),tile('Controles',count,'sinds de start'))
-  if(!ok&&s.status)html+='<div class="warn">'+(s.blocked?'De site weigerde toegang. De monitor is gestopt tot je hem zelf hervat. ':s.status.startsWith('gedeeltelijk')?'Eerste week vol. Vervolg onbekend. ':s.status==='afgebroken'?'Vorige controle afgebroken. ':'Controle mislukt. ')+(latest?'De vorige resultaten staan hieronder.':'Er is nog geen betrouwbaar resultaat.')+'</div>'
-  if(ok&&s.full&&!old)html+='<div class="note">DIV meldt dat de agenda volledig volboekt is. De monitor blijft kijken of er iets vrijkomt.</div>'
-  html+=card('Monitor '+(d.due?'<em>Ingepland</em>':'<em>Planning uit</em>'),'<div class="fields"><div>Laatste poging<br><small>'+fmt(s.checked)+'</small></div><div>Laatste succes<br><small>'+fmt(latest)+'</small></div><div>Volgende controle<br><small>'+fmt(d.due)+'</small></div></div>')
-  html+=card('Vrije tijden bij de laatste meting','<div class="row"><small>'+c.days.map(i=>days[i-1]).join(' · ')+' &nbsp; '+c.start+' – '+c.end+' · max. '+c.weekly+' per week</small><button class="light" data-page="2">Aanpassen</button></div>'+
-  (rev!==s.revision&&rev?'<p>Voorwaarden gewijzigd. Voorbeeld op de vorige meting, actief bij de volgende controle.</p>':'')+
-  (latest&&(old||!d.due)?'<p>Historische weergave. Controleer de actuele beschikbaarheid bij DIV.</p>':'')+
-  table(['Afspraak','Selectie'],seen.map(t=>[fmt(t),choices.includes(t)?'<em>Passend</em>':bookings.includes(t.slice(0,16))?'Geregistreerd':'Buiten selectie']),s.full?'De agenda was volledig volboekt.':'Nog geen vrije tijden waargenomen.'))
- }
- if(page===1){
-  html+=card('Bevestigde afspraken','<p>Registreer alleen afspraken die je zelf al bij DIV hebt geboekt. Verwijderen annuleert geen afspraak bij DIV.</p><form id="book">'+field('Belgische datum en tijd','slot','datetime-local','')+'<button>Boeking registreren</button></form>')
-  html+=card('Agenda-export',table(['Lokale tijd','Acties'],bookings.map(t=>[t.replace('T',' · '),'<a href="calendar.ics?slot='+encodeURIComponent(t)+'">.ics</a> <button class="light" data-remove="'+t+'">Verwijder</button>']),'Geen boekingen geregistreerd.')+(bookings.length?'<p>Elk agenda-item duurt 10 minuten.</p><a href="calendar.ics">Alles exporteren (.ics)</a>':''))
- }
- if(page===2){
-  html+=card('Weekplanning · versie '+rev,'<form id="settings"><div class="fields">'+days.map((name,i)=>'<label>'+name+'<select name="d'+i+'">'+['Uit','Voorkeur','Reserve'].map((v,k)=>'<option value="'+k+'" '+((c.days.includes(i+1)?1:c.reserve.includes(i+1)?2:0)===k?'selected':'')+'>'+v+'</option>').join('')+'</select></label>').join('')+'</div><h2>Tijden en aantallen</h2><div class="fields">'+field('Vanaf','start','time',c.start)+field('Tot en met','end','time',c.end)+field('Eerste voorkeur','first','time',c.preferred[0])+field('Tweede voorkeur','second','time',c.preferred[1])+field('Per dag','daily','number',c.daily,'min="1" max="'+d.limits.daily+'"')+field('Per week','weekly','number',c.weekly,'min="1" max="'+d.limits.weekly+'"')+'</div><p>Kies twee tijden met 10 minuten verschil binnen je venster. Reserve vult alleen de resterende ruimte in de zichtbare week. Geregistreerde boekingen tellen mee.</p><button>Voorwaarden opslaan</button></form>')
-  const a=c.alerts||{}, link='https://ntfy.sh/'+a.topic
-  html+=card('Meldingen op je telefoon '+(a.on?'<em>Aan</em>':'<em>Uit</em>'),a.on
-   ?'<p>1. Installeer de gratis app <b class="plain">ntfy</b> uit de App Store of Play Store.<br>2. Tik in de app op + en vul deze naam in:</p><p><code>'+esc(a.topic)+'</code></p><p>Je krijgt een bericht bij elke nieuwe vrije tijd. Tijden die bij je voorwaarden passen staan bovenaan. Wie deze naam kent, kan de berichten meelezen. Er staan alleen vrije tijden in.</p><button data-alerts="on">Stuur proefmelding</button> <button class="light" data-alerts="off">Uitzetten</button>'
-   :'<p>Krijg een bericht zodra er een tijd vrijkomt, ook buiten je voorwaarden. Werkt met de gratis app ntfy.</p><button data-alerts="on">Aanzetten</button>')
-  html+=card('Automatisch boeken '+(c.auto?'<em>Voorbereiden</em>':'<em>Uit</em>'),'<p><strong>Boekt nog niet.</strong> Later boekt dit alleen tijden die bij je voorwaarden passen. '+(!c.auto
-   ?'Zet dit aan om het voor te bereiden. Bij de eerste vrije tijd opent de monitor dan één keer het boekingsformulier van DIV, om te zien welke gegevens het vraagt. Hij vult niets in en verstuurt niets. Die ene tijd kan daardoor wel even bezet lijken voor anderen.</p><button data-auto="on">Voorbereiden</button>'
-   :d.form?'Het formulier is bekeken op '+fmt(d.form.at)+'. '+(d.form.captcha?'Het bevat een CAPTCHA, dus automatisch boeken kan niet. ':'')+'Gevraagde gegevens:</p>'+table(['Veld','Verplicht'],d.form.fields.map(f=>[esc(f.label||f.type),f.required?'Ja':'Nee']))+'<button class="light" data-auto="off">Uitzetten</button>'
-   :'Wacht op de eerste vrije tijd om het formulier te bekijken. Daarbij wordt niets ingevuld of verstuurd.</p><button class="light" data-auto="off">Uitzetten</button>'))
- }
- if(page===3){
-  html+=grid(tile('Mediaan',closed?d.median+' min':'—','eerste tot laatste zichtbare tijd · n = '+closed),tile('Open einde',censored,'rechtsgecensureerd'),tile('Waarnemingsreeksen',periods.length,'inclusief terugkeer'))
-  const known=periods.filter(p=>!p.cut)
-  if(d.since)html+='<p>Meetvenster vanaf '+fmt(d.since)+'. Het archief bewaart de laatste 4320 controles.</p>'
-  if(known.length){
-   const bars=fn=>Object.entries(known.reduce((m,p)=>{let k=fn(new Date(p.first*1000));m[k]=(m[k]||0)+1;return m},{})).sort().map(([k,n])=>'<div class="row bar"><span>'+k+'</span><meter max="'+known.length+'" value="'+n+'"></meter>'+n+'</div>').join('')
-   html+=grid(card('Eerst gezien per dag',bars(t=>t.toLocaleDateString('nl-BE',{weekday:'long',timeZone:'Europe/Brussels'}))),card('Eerst gezien per uur',bars(t=>t.toLocaleTimeString('nl-BE',{hour:'2-digit',timeZone:'Europe/Brussels'})+' u')))
+
+function toast(text, bad) {
+  $('#toast').textContent = text
+  $('#toast').className = 'on'+(bad ? ' bad' : '')
+  clearTimeout(hush)
+  hush = setTimeout(() => $('#toast').className = '', bad ? 9000 : 2600)
+}
+
+async function load() {
+  try {
+    const res = await fetch('api')
+    if (res.status === 401) return location.reload()
+    if (!res.ok) throw Error()
+    d = await res.json()
+    render()
+  } catch { toast('Laden mislukt. Controleer je verbinding.', true) }
+}
+
+// One change at a time, each built on the newest settings.
+function change(make, done='Opgeslagen') {
+  queue = queue.then(async () => {
+    try {
+      const res = await fetch('api',{method:'POST',headers:{'Content-Type':'application/json','X-DIV':'1'},body:JSON.stringify({...make(d.config),revision:d.config.revision || 0})})
+      if (res.ok) toast(done)
+      else toast(res.status === 409 ? 'Intussen elders gewijzigd. Probeer opnieuw.' : 'Dat kan niet. Kijk je dagen en uren na.', true)
+      await load()
+    } catch { toast('Geen verbinding. Er is niets opgeslagen.', true) }
+  })
+}
+const settings = make => change(c => {
+  const {days,reserve,start,end,preferred,daily,weekly} = c
+  return {action:'settings',days,reserve,start,end,preferred,daily,weekly,...make(c)}
+})
+
+function render() {
+  const slots = free(), wanted = slots.filter(fits)
+  const first = wanted[0] || slots[0]
+  if (!chosen || ![...slots,...booked()].some(s => dayOf(s) === chosen)) chosen = first && dayOf(first)
+  month ||= (chosen || today()).slice(0,7)
+  renderStatus(slots, wanted)
+  renderCalendar(slots)
+  renderDay(slots)
+  renderSwitches()
+  renderConditions()
+  renderChecks()
+  renderMoments()
+  renderBookings()
+  renderRecords()
+}
+
+function renderStatus(slots, wanted) {
+  const s = d.state, seen = s.success, n = slots.length, w = wanted.length
+  $('#headline').textContent = !seen ? 'Nog niet gekeken'
+    : w ? w+(w === 1 ? ' tijd past' : ' tijden passen')+' voor jou'
+    : n ? n+(n === 1 ? ' afspraak vrij' : ' afspraken vrij')
+    : 'Geen afspraken vrij'
+  $('#summary').textContent = !seen ? 'De eerste controle moet nog gebeuren.'
+    : [w && n > w ? n+' vrij in totaal.' : n && !w ? 'Geen enkele past bij je voorwaarden.' : '', 'Gekeken '+when(seen)+'.', d.due ? 'Volgende keer '+when(d.due)+'.' : ''].filter(Boolean).join(' ')
+  const failed = s.status && s.status !== 'ok'
+  const warning = s.blocked ? 'De site weigerde de toegang. De monitor staat stil tot je hem zelf hervat.'
+    : failed ? 'De laatste controle is mislukt.'+(seen ? ' Je ziet het vorige resultaat.' : '')
+    : !d.due ? 'De automatische controle staat uit.'
+    : seen && now()-seen > 7200 ? 'Dit resultaat is ouder dan twee uur.' : ''
+  $('#warning').textContent = warning
+  $('#warning').hidden = !warning
+}
+
+function renderCalendar(slots) {
+  const start = today(), end = plus(start,HORIZON), dates = {}, own = {}
+  for (const s of slots) (dates[dayOf(s)] ||= []).push(s)
+  for (const s of booked()) (own[dayOf(s)] ||= []).push(s)
+  const months = new Set([month])
+  for (let day = start; day <= end; day = plus(day,1)) months.add(day.slice(0,7))
+  for (const day of [...Object.keys(dates),...Object.keys(own)]) if (day >= start) months.add(day.slice(0,7))
+  put('#months',[...months].sort().map(m => {
+    const n = slots.filter(s => s.startsWith(m)).length
+    return '<button data-month="'+m+'" aria-pressed="'+(m === month)+'">'+words(m+'-01',{month:'long',year:year(m+'-01')})+(n ? '<b aria-label="'+n+' vrij">'+n+'</b>' : '')+'</button>'
+  }).join(''))
+
+  const tabs = $('#months'), tab = $('#months [aria-pressed=true]')
+  tabs.scrollLeft = tab.offsetLeft-tabs.offsetLeft-(tabs.clientWidth-tab.offsetWidth)/2
+
+  const covered = day => day >= start && weekday(day) < 6 && (d.state.full ? day <= end : (d.state.coverage || []).includes(day))
+  const likes = d.config.preferred.map(minutes)
+  const distance = s => Math.min(...likes.map(m => Math.abs(m-minutes(timeOf(s)))))
+  let html = DAYS.map(n => '<span class="head">'+n.slice(0,2)+'</span>').join(''), full = false
+  for (let i=1; i<weekday(month+'-01'); i++) html += '<span></span>'
+  for (let day = month+'-01'; day.startsWith(month); day = plus(day,1)) {
+    const list = dates[day] || [], mine = own[day] || [], good = list.filter(fits).length, number = '<span class="number">'+(+day.slice(8))+'</span>'
+    const mark = mine.length ? '<span class="mark">✓</span>' : ''
+    if (!list.length && !mine.length) {
+      full ||= covered(day)
+      html += '<span class="cell'+(day < start ? ' past' : day === start ? ' today' : '')+(covered(day) ? ' none' : '')+'">'+number+'</span>'
+      continue
+    }
+    // Six bars fit: those nearest to the wanted time. Taller is nearer.
+    const shown = [...list].sort((a,b) => fits(b)-fits(a) || distance(a)-distance(b)).slice(0,6).sort()
+    const label = long(day)+': '+(list.length ? list.length+' vrij, '+good+(good === 1 ? ' past' : ' passen') : '')+(mine.length ? (list.length ? ', ' : '')+mine.length+' geboekt' : '')
+    html += '<button class="cell free" data-day="'+day+'" aria-pressed="'+(day === chosen)+'" aria-label="'+label+'">'+number+(list.length ? '<span class="amount">'+list.length+'</span>' : '')+mark
+      +'<span class="bars">'+shown.map(s => '<i class="'+(fits(s) ? 'fit' : '')+'" data-h="'+Math.round(100-Math.min(70,distance(s)/3))+'"></i>').join('')+'</span></button>'
   }
-  html+=card('Per tijdslot','<p>Een verdwijning is geen bewijs van boeking. Alleen vergelijkbare datums tellen mee. Onbekende start en open einde blijven apart. De mediaan gebruikt alleen afgesloten reeksen en is een ondergrens. Fouten en ontbrekende dagen sluiten geen reeks af.</p>'+table(['Afspraak','Eerst gezien','Laatst gezien','Verschenen tussen','Verdwenen tussen','Vooruit'],periods.map(p=>[fmt(p.slot),p.cut?'Voor het meetvenster':fmt(p.first),fmt(p.last),p.before?fmt(p.before)+' – '+fmt(p.first):'Onbekend',p.gone?fmt(p.last)+' – '+fmt(p.gone):'Open einde',p.cut?'—':p.lead+' dagen']),'Nog geen geldige waarnemingen.'))
- }
- if(page===4) html+=card('Laatste 100 van '+count+' controles',table(['Tijd','Resultaat','Duur','Gezien','Passend','Vergelijkbare dagen','Versie','Tijdlijn'],runs.map(r=>[fmt(r.at),esc(r.status),r.seconds===undefined?'—':r.seconds+' s',r.full?'Volboekt':r.observed?.length??'—',r.matches?.length??'—',r.coverage?.join(', ')||'Geen',r.revision??'—',r.trace?.length?'<details><summary>Stappen</summary>'+r.trace.map(esc).join('<br>')+'</details>':'—'])))
- $('section').innerHTML=html+'<footer>DIV Alken &nbsp; / &nbsp; Invoer inschrijving · Europe/Brussels &nbsp; · &nbsp; Alleen lezen bij DIV</footer>'
+  put('#calendar',html)
+  put('#legend',slots.length ? '<span><i class="fit"></i>past bij jou</span><span><i></i>andere vrije tijd</span>' : full ? '<span><i class="none"></i>bekeken, niets vrij</span>' : '')
 }
-async function post(body){
- try{
-  const res=await fetch('api',{method:'POST',headers:{'Content-Type':'application/json','X-DIV':'1'},body:JSON.stringify({...body,revision:d.config.revision||0})})
-  if(!res.ok){$('aside').textContent=res.status===409?'Gegevens gewijzigd. Vernieuw eerst.':'Ongeldige invoer. Controleer dagen en tijden.';window.scrollTo(0,0);return}
-  $('aside').textContent='Opgeslagen. De volgende controle gebruikt deze gegevens.'
-  await load();window.scrollTo(0,0)
- }catch{$('aside').textContent='Verbinding verbroken. Vernieuw voor je opnieuw probeert.'}
+
+function renderDay(slots) {
+  const site = '<a class="go" href="'+esc(d.url)+'" target="_blank" rel="noopener noreferrer">'
+  if (!chosen) {
+    put('#day','<p class="nothing">'+(d.config.alerts?.on ? 'Je krijgt een melding zodra er iets vrijkomt.' : 'Zet de melding aan, dan hoor je het zodra er iets vrijkomt.')+'</p>'+site+'Zelf kijken bij DIV</a>')
+    return
+  }
+  const open = slots.filter(s => dayOf(s) === chosen && !isBooked(s)), mine = booked().filter(s => dayOf(s) === chosen)
+  put('#day','<h2>'+long(chosen)+'</h2><ul>'
+    +mine.map(s => '<li class="own"><strong>'+timeOf(s)+'</strong><span>Geboekt</span></li>').join('')
+    +open.map(s => '<li class="'+(fits(s) ? 'fit' : '')+'"><strong>'+timeOf(s)+'</strong>'+(fits(s) ? '<span>past</span>' : '')+'<button class="quiet" data-book="'+s.slice(0,16)+'" aria-label="'+timeOf(s)+' heb ik geboekt">Geboekt?</button></li>').join('')
+    +'</ul>'+(open.length ? site+'Boeken bij DIV</a>' : ''))
 }
-document.onclick=async e=>{
- if(e.target.id==='logout'){await fetch('logout',{method:'POST',headers:{'Content-Type':'application/json','X-DIV':'1'},body:'{}'});return location.reload()}
- const x=e.target.dataset
- if(x.page!==undefined){page=+x.page;$('aside').textContent='';load()}
- if(x.alerts)post({action:'alerts',on:x.alerts==='on'})
- if(x.auto)post({action:'auto',on:x.auto==='on'})
- if(x.remove&&confirm('Alleen deze lokale registratie verwijderen?'))post({action:'remove',slot:x.remove})
+
+function renderSwitches() {
+  const a = d.config.alerts || {}, auto = !!d.config.auto
+  const set = (id,on,text) => { $(id).setAttribute('aria-checked',on); $(id+' small').textContent = text }
+  set('#alerts',!!a.on,a.on ? 'Aan, bij elke vrije tijd' : 'Uit')
+  set('#auto',auto,auto ? 'In voorbereiding, boekt nog niet' : 'Uit, boekt nog niet')
+  const text = {
+    alerts:a.on && '<h2>Zo krijg je de meldingen</h2><ol><li>Installeer de gratis app <strong>ntfy</strong> uit de App Store of Play Store.</li><li>Tik in de app op + en vul deze naam in:<br><code>'+esc(a.topic)+'</code></li></ol><p>Wie deze naam kent, kan meelezen. Er staan alleen vrije tijden in.</p><button data-trial>Stuur proefmelding</button> ',
+    auto:auto && '<h2>Automatisch boeken werkt nog niet</h2><p>'+(d.form
+      ? 'Het formulier van DIV is bekeken '+when(Date.parse(d.form.at)/1000)+'. '+(d.form.captcha ? 'Er zit een CAPTCHA op, dus automatisch boeken kan niet. ' : '')+'Het vraagt: '+d.form.fields.map(f => esc(f.label || f.type)+(f.required ? ' (verplicht)' : '')).join(', ')+'.'
+      : 'Bij de eerste vrije tijd opent de monitor één keer het formulier van DIV, om te zien wat het vraagt. Er wordt niets ingevuld of verstuurd. Die ene tijd kan daardoor even bezet lijken voor anderen.')+'</p><p>Later boekt dit alleen tijden die bij je voorwaarden passen.</p>',
+  }[help]
+  $('#help').hidden = !text
+  put('#help',text ? text+'<button class="quiet" data-close>Sluiten</button>' : '')
 }
-document.onsubmit=e=>{
- e.preventDefault()
- const f=Object.fromEntries(new FormData(e.target))
- if(e.target.id==='book')return post({action:'add',slot:f.slot})
- const group=v=>days.flatMap((_,i)=>f['d'+i]===v?[i+1]:[])
- post({action:'settings',days:group('1'),reserve:group('2'),start:f.start,end:f.end,preferred:[f.first,f.second],daily:+f.daily,weekly:+f.weekly})
+
+function renderConditions() {
+  const c = d.config
+  for (const k of ['days','reserve']) $('#kind-'+k).setAttribute('aria-pressed',kind === k)
+  $('#weekdays').setAttribute('aria-label',kind === 'days' ? 'Voorkeursdagen' : 'Reservedagen')
+  put('#weekdays',DAYS.map((n,i) => '<button data-weekday="'+(i+1)+'" aria-pressed="'+c[kind].includes(i+1)+'" aria-label="'+n+'">'+n.slice(0,2)+'</button>').join(''))
+  $('#kind-note').textContent = kind === 'days' ? 'Deze dagen krijgen voorrang.' : c.reserve.length ? 'Alleen als er op je voorkeursdagen te weinig vrij is.' : 'Geen reservedagen. Tik een dag aan om er een te kiezen.'
+  $$('[data-daily]').forEach(e => e.setAttribute('aria-pressed',+e.dataset.daily === c.daily))
+  $('#weekly').textContent = c.weekly
+  $('[data-weekly="-1"]').disabled = c.weekly <= 1
+  $('[data-weekly="1"]').disabled = c.weekly >= d.limits.weekly
+  const [from,to] = [c.start,c.end].map(minutes)
+  for (const [id,value] of [['#start',from],['#end',to]]) Object.assign($(id),{min:Math.min(420,from),max:Math.max(1140,to),value})
+  drawWindow(from,to)
+  const [a,b] = c.preferred, starts = []
+  for (let m = from; m+10 <= to; m += 10) starts.push(clock(m))
+  if (!starts.includes(a)) starts.push(a)
+  put('#preferred',starts.sort().map(t => '<option value="'+t+'"'+(t === a ? ' selected' : '')+'>'+t+' en '+(t === a ? b : clock(minutes(t)+10))+'</option>').join(''))
 }
-setInterval(()=>{if([0,3,4].includes(page))load()},60000)
+function drawWindow(from,to) {
+  const {min,max} = $('#start'), at = m => (m-min)/(max-min)
+  $('#window').textContent = clock(from)+' – '+clock(to)
+  $('.range').style.setProperty('--from',at(from))
+  $('.range').style.setProperty('--to',at(to))
+}
+
+function renderChecks() {
+  const last = d.state.success, tried = d.runs.filter(r => r.status !== 'bezig'), good = tried.filter(r => r.status === 'ok').length
+  $('#count').textContent = d.count
+  $('#success').textContent = tried.length ? Math.round(good/tried.length*100)+'%' : '—'
+  const active = last && d.due, part = active ? Math.min(.96,Math.max(.04,(now()-last)/(d.due-last))) : 0
+  const spot = (f,r) => (120-r*Math.cos(Math.PI*f)).toFixed(1)+' '+(116-r*Math.sin(Math.PI*f)).toFixed(1)
+  const arc = (a,b,r) => 'M'+spot(a,r)+'A'+r+' '+r+' 0 0 1 '+spot(b,r)
+  const left = Math.max(0,Math.round((d.due-now())/60))
+  put('#gauge','<svg viewBox="0 0 240 122" role="img" aria-label="'+(active ? 'Volgende controle over '+left+' minuten' : 'Geen controle gepland')+'">'
+    +'<path class="track" d="'+arc(0,1,96)+'"/>'
+    +(active ? '<path class="gone" d="'+arc(0,Math.max(.01,part-.025),104)+'"/><path class="todo" d="'+arc(Math.min(.99,part+.025),1,104)+'"/><path class="needle" d="M'+spot(part,94)+'L'+spot(part,112)+'"/>' : '<path class="idle" d="'+arc(0,1,104)+'"/>')
+    +'</svg><div class="times"><div><strong class="warm">'+(last ? hour(last) : '—')+'</strong><span>Laatste</span></div><div><strong class="cool">'+(d.due ? hour(d.due) : '—')+'</strong><span>Volgende</span></div></div>')
+}
+
+function renderMoments() {
+  $$('[data-by]').forEach(e => e.setAttribute('aria-pressed',e.dataset.by === by))
+  const known = d.periods.filter(p => !p.cut)
+  const hourOf = t => +new Date(t*1000).toLocaleTimeString('en-GB',{timeZone:ZONE,hour:'2-digit'})
+  const names = by === 'part' ? PARTS : DAYS.map(n => [n.slice(0,2),''])
+  const counts = names.map((_,i) => known.filter(p => (by === 'part' ? Math.floor(hourOf(p.first)/6) : weekday(dateOf(p.first))-1) === i).length)
+  const top = Math.max(1,...counts)
+  $('#bars').className = by
+  put('#bars',names.map(([name,note],i) => '<div><span class="column"><strong>'+counts[i]+'</strong><i data-h="'+Math.round(counts[i]/top*100)+'"></i></span><span>'+name+'</span>'+(note ? '<small>'+note+'</small>' : '')+'</div>').join(''))
+  const m = Math.round(d.median || 0)
+  $('#visible').textContent = !known.length ? 'Nog geen vrije tijden gezien.'
+    : d.closed && m < 60 ? 'Een vrije tijd is meestal binnen het uur weer weg.'
+    : d.closed ? 'Een vrije tijd blijft meestal zo\'n '+(m < 90 ? m+' minuten' : (m/60).toLocaleString('nl-BE',{maximumFractionDigits:1})+' uur')+' staan.'
+    : 'Aantal keer dat er een tijd vrijkwam.'
+}
+
+function renderBookings() {
+  const list = booked()
+  put('#booked',list.length ? '<ul>'+list.map(s => '<li><strong>'+words(dayOf(s),{weekday:'short',day:'numeric',month:'short',year:year(dayOf(s))})+', '+timeOf(s)+'</strong><a href="calendar.ics?slot='+encodeURIComponent(s)+'" aria-label="'+s.replace('T',' ')+' in je agenda zetten">Agenda</a><button class="quiet" data-remove="'+s+'" aria-label="'+s.replace('T',' ')+' verwijderen">Verwijder</button></li>').join('')+'</ul>'+(list.length > 1 ? '<a href="calendar.ics">Alles in je agenda</a>' : '')
+    : '<p>Nog geen. Tik bij een vrije tijd op “Geboekt?” als je die bij DIV hebt vastgelegd.</p>')
+}
+
+function renderRecords() {
+  put('#periods',(d.closed ? '<p>Verdwenen betekent niet altijd geboekt. Er wordt één keer per uur gekeken.</p>' : '')+table(['Afspraak','Eerst gezien','Laatst gezien','Weg sinds'],
+    d.periods.map(p => [moment(p.slot),p.cut ? 'Vroeger' : moment(p.first),moment(p.last),p.gone ? moment(p.gone) : 'Nog niet']),'Nog geen vrije tijden gezien.'))
+  put('#log',table(['Tijd','Resultaat','Duur','Vrij','Past','Stappen'],
+    d.runs.map(r => [moment(r.at),esc(r.status),r.seconds === undefined ? '—' : r.seconds+' s',r.full ? 'Volboekt' : r.observed?.length ?? '—',r.matches?.length ?? '—',(r.trace || []).map(esc).join('<br>') || '—']),'Nog geen controles.'))
+}
+
+document.onclick = async e => {
+  const b = e.target.closest('button')
+  if (!b || !d && b.id !== 'logout') return
+  const x = b.dataset, a = d?.config.alerts || {}
+  if (b.id === 'logout') {
+    await fetch('logout',{method:'POST',headers:{'Content-Type':'application/json','X-DIV':'1'},body:'{}'})
+    return location.reload()
+  }
+  if (x.month) { month = x.month; chosen = [...free().filter(fits),...free(),...booked()].map(dayOf).find(day => day.startsWith(month)) || chosen; renderCalendar(free()); renderDay(free()) }
+  if (x.day) { chosen = x.day; renderCalendar(free()); renderDay(free()) }
+  if (x.book) change(() => ({action:'add',slot:x.book}),'Genoteerd bij je boekingen')
+  if (x.remove && confirm('Deze boeking hier verwijderen? Bij DIV blijft ze staan.')) change(() => ({action:'remove',slot:x.remove}),'Verwijderd')
+  if (b.id === 'alerts') { help = a.on ? '' : 'alerts'; change(c => ({action:'alerts',on:!c.alerts?.on})) }
+  if (b.id === 'auto') { help = d.config.auto ? '' : 'auto'; change(c => ({action:'auto',on:!c.auto})) }
+  if (x.trial !== undefined) change(() => ({action:'alerts',on:true}),'Proefmelding aangevraagd')
+  if (x.close !== undefined) { help = ''; renderSwitches() }
+  if (b.id.startsWith('kind-')) { kind = b.id.slice(5); renderConditions() }
+  if (x.weekday) {
+    const n = +x.weekday, other = kind === 'days' ? 'reserve' : 'days'
+    const next = d.config[kind].includes(n) ? d.config[kind].filter(v => v !== n) : [...d.config[kind],n].sort()
+    const rest = d.config[other].filter(v => v !== n)
+    if (!(kind === 'days' ? next : rest).length) return toast('Kies minstens één voorkeursdag.',true)
+    settings(() => ({[kind]:next,[other]:rest}))
+  }
+  if (x.daily) settings(() => ({daily:+x.daily}))
+  if (x.weekly) settings(c => ({weekly:Math.min(d.limits.weekly,Math.max(1,c.weekly+ +x.weekly))}))
+  if (x.by) { by = x.by; renderMoments() }
+}
+document.onsubmit = e => {
+  e.preventDefault()
+  const slot = e.target.slot.value
+  change(() => ({action:'add',slot}),'Genoteerd bij je boekingen')
+  e.target.reset()
+}
+// Keep ten minutes between the handles, and the wanted pair between them.
+const picked = moved => {
+  let from = +$('#start').value, to = +$('#end').value
+  if (to-from < 10) moved === 'start' ? from = to-10 : to = from+10
+  return [from,to]
+}
+for (const id of ['start','end']) {
+  $('#'+id).oninput = () => drawWindow(...picked(id))
+  $('#'+id).onchange = () => {
+    const [from,to] = picked(id)
+    settings(c => {
+      const a = minutes(c.preferred[0]), b = minutes(c.preferred[1]), start = Math.min(to-10,Math.max(from,a))
+      return {start:clock(from),end:clock(to),preferred:a >= from && b <= to ? c.preferred : [clock(start),clock(start+10)]}
+    })
+  }
+}
+$('#preferred').onchange = e => { const t = e.target.value; settings(() => ({preferred:[t,clock(minutes(t)+10)]})) }
+setInterval(() => { if (d) renderChecks() },20000)
+setInterval(() => { if (!document.hidden) queue = queue.then(load) },60000)
 load()

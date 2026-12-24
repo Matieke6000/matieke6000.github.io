@@ -1,3 +1,92 @@
-<!doctype html><html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Alken · Afspraken</title><link rel="stylesheet" href="style.css"><script defer src="demo.js"></script><script defer src="app.js"></script>
-<header><div><strong><b>D</b> DIV <small>/ Alken · demo</small></strong><button id="logout">Demo wissen</button></div></header>
-<main><nav></nav><aside role="status"></aside><section>Gegevens laden…</section></main></html>
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#e8ecfb">
+<meta name="robots" content="noindex,nofollow">
+<title>DIV Alken</title>
+<link rel="stylesheet" href="style.css?v=2eb8add47f">
+<script defer src="demo.js?v=3d7d8f6989"></script>
+<script defer src="app.js?v=4d34e0541f"></script>
+</head>
+<body>
+<header><strong><b>DIV</b> Alken <small>demo</small></strong><button id="face" class="quiet"></button><button id="logout" class="quiet">Wissen</button></header>
+<main>
+<section class="hero" aria-labelledby="headline">
+  <div class="scene"><img src="roads.svg" alt=""></div>
+  <div class="status">
+    <h1 id="headline">Even laden…</h1>
+    <p id="summary"></p>
+    <p id="warning" role="status" hidden></p>
+  </div>
+  <div class="stage">
+    <div class="board">
+      <div id="months" role="group" aria-label="Maand"></div>
+      <div id="calendar"></div>
+      <p id="legend"></p>
+    </div>
+    <div id="day" aria-live="polite"></div>
+  </div>
+  <div class="switches">
+    <button id="alerts" role="switch" aria-checked="false"><span><strong>Melding op je telefoon</strong><small></small></span><i></i></button>
+    <button id="auto" role="switch" aria-checked="false"><span><strong>Automatisch boeken</strong><small></small></span><i></i></button>
+  </div>
+  <div id="help" hidden></div>
+  <a class="more" href="#more">Voorwaarden en meer</a>
+</section>
+
+<section class="panels" id="more" aria-label="Instellingen en gegevens">
+  <article class="conditions">
+    <h2>Jouw voorwaarden</h2>
+    <div class="well tabs" role="group" aria-label="Soort dag">
+      <button id="kind-days" aria-pressed="true">Voorkeur</button><button id="kind-reserve" aria-pressed="false">Reserve</button>
+    </div>
+    <div id="weekdays" role="group"></div>
+    <p id="kind-note"></p>
+    <div class="line top"><span>Hoogstens</span></div>
+    <div class="cards">
+      <button class="well option" data-daily="1" aria-pressed="false"><strong>1 per dag</strong><span class="steps"><i></i><i></i></span></button>
+      <button class="well option" data-daily="2" aria-pressed="false"><strong>2 per dag</strong><span class="steps"><i></i><i></i></span></button>
+      <div class="well option" role="group" aria-label="Hoogstens per week"><strong><output id="weekly"></output> per week</strong><span class="stepper"><button data-weekly="-1" aria-label="Eén minder per week">−</button><button data-weekly="1" aria-label="Eén meer per week">+</button></span></div>
+    </div>
+    <div class="line"><span>Tussen</span><output id="window"></output></div>
+    <div class="range"><input id="start" type="range" step="10" aria-label="Vanaf"><input id="end" type="range" step="10" aria-label="Tot en met"></div>
+    <label class="line"><span>Liefst om</span><select id="preferred"></select></label>
+  </article>
+
+  <article class="checks">
+    <h2>Controles</h2>
+    <div id="gauge"></div>
+    <div class="figures"><div><strong id="count">—</strong><span>keer gekeken</span></div><div><strong id="success">—</strong><span>daarvan gelukt</span></div></div>
+  </article>
+
+  <article class="moments">
+    <h2>Wanneer komt er iets vrij?</h2>
+    <div class="well tabs" role="group" aria-label="Verdeling">
+      <button data-by="part" aria-pressed="true">Per dagdeel</button><button data-by="weekday" aria-pressed="false">Per weekdag</button>
+    </div>
+    <div id="bars"></div>
+    <p id="visible"></p>
+  </article>
+
+  <article class="bookings">
+    <h2>Mijn boekingen</h2>
+    <div id="booked"></div>
+    <details><summary>Zelf een boeking toevoegen</summary>
+      <form id="book"><label>Datum en uur in België<input required name="slot" type="datetime-local"></label><button>Toevoegen</button></form>
+      <p>Alleen voor afspraken die je al bij DIV hebt. Ze tellen mee voor je maximum.</p>
+    </details>
+  </article>
+
+  <article class="records">
+    <h2>Meer gegevens</h2>
+    <details><summary>Alle vrije tijden tot nu toe</summary><div id="periods"></div></details>
+    <details><summary>Technisch logboek</summary><div id="log"></div></details>
+  </article>
+</section>
+</main>
+<footer>Privéhulpmiddel voor DIV Alken, geen website van de overheid.</footer>
+<p id="toast" role="status"></p>
+</body>
+</html>
