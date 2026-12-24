@@ -6,9 +6,11 @@
 [hidden]{display:none!important}
 html{scroll-behavior:smooth}
 body{margin:0;overflow-x:clip;color:var(--ink);font:400 17px/1.45 Onest,system-ui,sans-serif;font-variant-numeric:tabular-nums;-webkit-text-size-adjust:100%;min-height:100svh}
-/* Orange and yellow while looking at free times; green fades in over it for the booked ones. */
-body::before,body::after{content:"";position:fixed;z-index:-1;inset:0;
+/* Orange and yellow for available times, red when there are none; green fades in over it for the booked ones. */
+body::before,main::before,body::after{content:"";position:fixed;z-index:-1;inset:0;
   background:radial-gradient(75vw 620px at 6% 8%,rgba(255,170,84,.34),transparent 72%),radial-gradient(70vw 620px at 96% 26%,rgba(255,220,92,.34),transparent 72%),linear-gradient(#fff0dd,#fffaf0 75%)}
+main::before{background:radial-gradient(75vw 620px at 6% 8%,rgba(240,84,72,.36),transparent 72%),radial-gradient(70vw 620px at 96% 26%,rgba(255,140,120,.36),transparent 72%),linear-gradient(#ffe1dd,#fff5f3 75%);opacity:0;transition:opacity var(--slow)}
+.none main::before{opacity:1}
 body::after{background:radial-gradient(75vw 620px at 6% 8%,rgba(92,200,142,.34),transparent 72%),radial-gradient(70vw 620px at 96% 26%,rgba(170,226,150,.34),transparent 72%),linear-gradient(#e0f6e8,#f4fcf6 75%);opacity:0;transition:opacity var(--slow)}
 .booked::after{opacity:1}
 h1,h2,p,ul,ol{margin:0;padding:0}ul{list-style:none}
@@ -50,9 +52,10 @@ footer{color:var(--mute);font-size:14px;padding:28px 0 36px}
 .view{position:relative;display:grid;grid-template-columns:1fr 1fr;padding:5px;border-radius:19px;background:var(--glass);border:1px solid rgba(255,255,255,.95);box-shadow:0 14px 40px rgba(70,60,60,.1);overflow:hidden}
 .view::before,.view::after{content:"";position:absolute;top:5px;bottom:5px;left:5px;width:calc(50% - 5px);border-radius:14px;background:linear-gradient(100deg,#f5912f,#ffc94a);transition:transform var(--slow),opacity var(--slow)}
 .view::after{background:linear-gradient(100deg,#2a9a61,#1d7d4c);opacity:0}
+.none .view::before{background:linear-gradient(100deg,#c93028,#dd4a3e)}
 .booked .view::before,.booked .view::after{transform:translateX(100%)}.booked .view::after{opacity:1}
 .view button{position:relative;z-index:1;min-height:54px;border-radius:14px;font-size:19px;font-weight:600;color:var(--mute);transition:color var(--slow)}
-.view [data-view=free][aria-pressed=true]{color:#241500}.view [data-view=own][aria-pressed=true]{color:#fff}
+.view [data-view=free][aria-pressed=true]{color:#241500}.view [data-view=own][aria-pressed=true],.none .view [data-view=free][aria-pressed=true]{color:#fff}
 .legend{display:flex;justify-content:center;flex-wrap:wrap;gap:4px 16px;font-size:15px}
 .legend li{transition:opacity var(--slow)}.booked .legend li:not(.own){opacity:.25}
 .legend li,#day li{display:flex;align-items:center;gap:8px;white-space:nowrap}

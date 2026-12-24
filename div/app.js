@@ -23,7 +23,7 @@ const now = () => Date.now()/1000
 const today = () => dateOf(now())
 const table = (heads,rows,empty) => rows.length ? '<div class="scroll"><table><thead><tr>'+heads.map(h => '<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r => '<tr>'+r.map(v => '<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>' : '<p>'+empty+'</p>'
 
-let d, month, chosen, view, kind = 'days', by = 'part', help = '', queue = Promise.resolve(), hush
+let d, month, chosen, view = 'free', kind = 'days', by = 'part', help = '', queue = Promise.resolve(), hush
 
 const free = () => (d.state.observed || []).filter(s => Date.parse(s)/1000 > now() && !isBooked(s))
 const booked = () => d.config.bookings || []
@@ -81,9 +81,8 @@ const shown = () => view === 'own' ? upcoming() : [...free().filter(fits),...fre
 
 function render() {
   const slots = free(), wanted = slots.filter(fits)
-  // Open on what there is to see; after that the choice is the user's.
-  view ||= slots.length || !upcoming().length ? 'free' : 'own'
   document.body.classList.toggle('booked',view === 'own')
+  document.body.classList.toggle('none',!!d.state.success && !slots.length)
   $$('[data-view]').forEach(e => e.setAttribute('aria-pressed',e.dataset.view === view))
   const all = shown().map(dayOf)
   if (!all.includes(chosen)) chosen = all[0]
@@ -104,10 +103,10 @@ function renderHeadline(slots, wanted) {
   // Without a recent look at DIV, never say that nothing is free.
   $('#headline').textContent = s.blocked || seen && now()-seen > 7200 ? 'Kijken bij DIV lukt nu niet'
     : !seen ? 'Nog niet gekeken bij DIV'
-    : view === 'own' && n ? (upcoming().length ? count(upcoming().length,'afspraak','afspraken')+' geboekt' : 'Nog niets geboekt')
-    : w ? count(w,'nieuwe afspraak past','nieuwe afspraken passen')+' bij u'
-    : n ? count(n,'nieuwe afspraak','nieuwe afspraken')+' vrij'
-    : 'Geen nieuwe afspraken vrij'
+    : view === 'own' ? (upcoming().length ? count(upcoming().length,'afspraak','afspraken')+' geboekt' : 'Nog niets geboekt')
+    : w ? count(w,'afspraak past','afspraken passen')+' bij u'
+    : n ? count(n,'afspraak','afspraken')+' beschikbaar'
+    : 'Geen afspraken beschikbaar'
 }
 
 function renderCalendar(slots) {
@@ -158,7 +157,7 @@ function renderSwitches() {
   $('#auto').setAttribute('aria-checked',!!d.config.auto)
   const text = {
     alerts:a.on && '<ol><li>Zet de gratis app <strong>ntfy</strong> op uw telefoon.</li><li>Tik daar op + en vul deze geheime naam in:<code>'+esc(a.topic)+'</code></li></ol><button data-trial>Stuur een proefbericht</button> ',
-    auto:d.config.auto && '<p>Automatisch boeken werkt nog niet. '+(!d.form ? 'Zodra er iets vrij is, openen we één keer het formulier van DIV om te zien wat het vraagt. Er wordt niets verstuurd.' : d.form.captcha ? 'DIV controleert of een mens het formulier invult.' : 'Het formulier van DIV is al bekeken.')+'</p>',
+    auto:d.config.auto && '<p>Automatisch boeken werkt nog niet. '+(!d.form ? 'Zodra er iets beschikbaar is, openen we één keer het formulier van DIV om te zien wat het vraagt. Er wordt niets verstuurd.' : d.form.captcha ? 'DIV controleert of een mens het formulier invult.' : 'Het formulier van DIV is al bekeken.')+'</p>',
   }[help]
   $('#help').hidden = !text
   put('#help',text ? text+'<button class="quiet" data-close>Sluiten</button>' : '')
@@ -215,10 +214,10 @@ function renderMoments() {
 }
 
 function renderRecords() {
-  put('#records',table(['Tijd','Resultaat','Duur','Vrij','Past','Stappen'],
+  put('#records',table(['Tijd','Resultaat','Duur','Beschikbaar','Past','Stappen'],
     d.runs.map(r => [moment(r.at),esc(r.status),r.seconds === undefined ? '—' : r.seconds+' s',r.full ? 'Volboekt' : r.observed?.length ?? '—',r.matches?.length ?? '—',(r.trace || []).map(esc).join('<br>') || '—']),'Nog geen controles.')
-    +table(['Vrije tijd','Kwam vrij','Laatst gezien','Weg sinds'],
-    d.periods.map(p => [moment(p.slot),p.cut ? 'Vroeger' : moment(p.first),moment(p.last),p.gone ? moment(p.gone) : 'Nog niet']),'Nog geen vrije tijden gezien.')
+    +table(['Afspraak','Kwam erbij','Laatst gezien','Weg sinds'],
+    d.periods.map(p => [moment(p.slot),p.cut ? 'Vroeger' : moment(p.first),moment(p.last),p.gone ? moment(p.gone) : 'Nog niet']),'Nog geen afspraken gezien.')
     +(d.form ? '<p>Formulier van DIV: '+d.form.fields.map(f => esc(f.label || f.type)+(f.required ? ' (verplicht)' : '')).join(', ')+'</p>' : ''))
 }
 
