@@ -1,7 +1,7 @@
 // Stand-in for the server, so the real dashboard can be tried on a static page.
 // The times are invented. Changes stay in this browser; nothing is sent or booked.
 (() => {
-const KEY = 'div-demo-3', FULL = 'div-demo-vol', ZONE = 'Europe/Brussels', HOUR = 3600, HOURS = 72
+const KEY = 'div-demo-3', ZONE = 'Europe/Brussels', HOUR = 3600, HOURS = 72
 const AGENDA = 'https://agenda.appoint.be/e/aHN0UVJrME14VXRZZjhHUXhFQzBIUWEvRkQyNEtvQ0dxbEgzdW84TkNqK2RtdmhXa2tPd0g4bTZIcWlvUDR6VzRIdHg2anZiY1JBK2xaRTNVZTlGY2tWWWZUZWtiR0RY'
 const START = {days:[1,4], reserve:[], start:'14:00', end:'16:00', preferred:['15:00','15:10'], daily:2, weekly:4, confirmed:{}}
 const LIMITS = {daily:2, weekly:14}
@@ -111,7 +111,7 @@ function summary(rows) {
     median:n ? (spans[Math.floor((n-1)/2)]+spans[Math.floor(n/2)])/2 : null, closed:n, censored:Object.keys(active).length}
 }
 function info(now=Date.now()/1000) {
-  const rows = checks(now, !!localStorage.getItem(FULL)), last = rows.at(-1), config = settings()
+  const rows = checks(now, location.search === '?volboekt'), last = rows.at(-1), config = settings()
   return {state:{...last, checked:last.at, success:last.at}, config, form:null, url:AGENDA, choices:select(last.observed,config,now), due:last.at+HOUR, limits:LIMITS, ...summary(rows)}
 }
 
@@ -139,9 +139,5 @@ window.fetch = async (url, options={}) => {
   const status = save(JSON.parse(options.body))
   return answer({}, status)
 }
-// Show both faces of the calendar: with free times and fully booked.
-const face = document.querySelector('#face'), full = !!localStorage.getItem(FULL)
-face.textContent = full ? 'Vrije tijden' : 'Volboekt'
-face.onclick = () => { localStorage.setItem(FULL, full ? '' : '1'); location.reload() }
 window.demo = {select, summary, checks, info, valid}
 })()

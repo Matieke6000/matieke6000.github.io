@@ -23,7 +23,7 @@ const now = () => Date.now()/1000
 const today = () => dateOf(now())
 const table = (heads,rows,empty) => rows.length ? '<div class="scroll"><table><thead><tr>'+heads.map(h => '<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r => '<tr>'+r.map(v => '<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>' : '<p>'+empty+'</p>'
 
-let d, month, chosen, kind = 'days', by = 'part', help = '', queue = Promise.resolve(), hush
+let d, month, chosen, view, kind = 'days', by = 'part', help = '', queue = Promise.resolve(), hush
 
 const free = () => (d.state.observed || []).filter(s => Date.parse(s)/1000 > now() && !isBooked(s))
 const booked = () => d.config.bookings || []
@@ -76,8 +76,16 @@ const settings = make => change(c => {
   return {action:'settings',days,reserve,start,end,preferred,daily,weekly,...make(c)}
 })
 
+// The times the calendar shows now, the most useful first.
+const shown = () => view === 'own' ? upcoming() : [...free().filter(fits),...free(),...upcoming()]
+
 function render() {
-  const slots = free(), wanted = slots.filter(fits), all = [...wanted,...slots,...upcoming()].map(dayOf)
+  const slots = free(), wanted = slots.filter(fits)
+  // Open on what there is to see; after that the choice is the user's.
+  view ||= slots.length || !upcoming().length ? 'free' : 'own'
+  document.body.classList.toggle('booked',view === 'own')
+  $$('[data-view]').forEach(e => e.setAttribute('aria-pressed',e.dataset.view === view))
+  const all = shown().map(dayOf)
   if (!all.includes(chosen)) chosen = all[0]
   month ||= (chosen || today()).slice(0,7)
   $('#site').href = d.url
@@ -96,6 +104,7 @@ function renderHeadline(slots, wanted) {
   // Without a recent look at DIV, never say that nothing is free.
   $('#headline').textContent = s.blocked || seen && now()-seen > 7200 ? 'Kijken bij DIV lukt nu niet'
     : !seen ? 'Nog niet gekeken bij DIV'
+    : view === 'own' && n ? (upcoming().length ? count(upcoming().length,'afspraak','afspraken')+' geboekt' : 'Nog niets geboekt')
     : w ? count(w,'nieuwe afspraak past','nieuwe afspraken passen')+' bij u'
     : n ? count(n,'nieuwe afspraak','nieuwe afspraken')+' vrij'
     : 'Geen nieuwe afspraken vrij'
@@ -109,8 +118,9 @@ function renderCalendar(slots) {
   for (let day = start; day <= end; day = plus(day,1)) months.add(day.slice(0,7))
   for (const day of [...Object.keys(dates),...Object.keys(own)]) if (day >= start) months.add(day.slice(0,7))
   put('#months',[...months].sort().map(m => {
-    const open = slots.filter(s => s.startsWith(m)), type = open.some(fits) ? 'fit' : 'other'
-    return '<button data-month="'+m+'" aria-pressed="'+(m === month)+'">'+words(m+'-01',{month:'long',year:year(m+'-01')})+(open.length ? '<i class="'+type+'"></i>' : '')+'</button>'
+    const open = slots.filter(s => s.startsWith(m))
+    const types = [upcoming().some(s => s.startsWith(m)) && 'own',open.some(fits) && 'fit',!open.every(fits) && 'other'].filter(Boolean)
+    return '<button data-month="'+m+'" aria-pressed="'+(m === month)+'">'+words(m+'-01',{month:'long',year:year(m+'-01')})+types.map(t => '<i class="'+t+'"></i>').join('')+'</button>'
   }).join(''))
   const tabs = $('#months'), tab = $('#months [aria-pressed=true]')
   tabs.scrollLeft = tab.offsetLeft-tabs.offsetLeft-(tabs.clientWidth-tab.offsetWidth)/2
@@ -123,12 +133,14 @@ function renderCalendar(slots) {
       html += '<span class="cell'+(day < start ? ' past' : day === start ? ' today' : '')+'">'+(+day.slice(8))+'</span>'
       continue
     }
-    // One colour a day: what is free counts first, a booking on that day becomes a small green mark.
-    const type = good ? 'fit' : rest ? 'other' : 'own'
+    // A block for each kind, with how many there are: one day can hold all three.
+    const block = (type,n) => n ? '<i class="'+type+'">'+n+'</i>' : ''
     const label = [mine && mine+' geboekt',good && good+(good === 1 ? ' past' : ' passen')+' bij u',rest && rest+(rest === 1 ? ' past' : ' passen')+' niet'].filter(Boolean).join(', ')
-    html += '<button class="cell busy '+type+'" data-day="'+day+'" aria-pressed="'+(day === chosen)+'" aria-label="'+long(day)+': '+label+'">'+(+day.slice(8))+(mine && type !== 'own' ? '<i class="own"></i>' : '')+'</button>'
+    html += '<button class="cell busy'+(mine ? ' mine' : '')+'" data-day="'+day+'" aria-pressed="'+(day === chosen)+'" aria-label="'+long(day)+': '+label+'"><b>'+(+day.slice(8))+'</b>'
+      +'<span class="blocks">'+block('own',mine)+block('fit',good)+block('other',rest)+'</span></button>'
   }
   put('#calendar',html)
+  for (const b of $$('.busy')) b.disabled = view === 'own' && !b.matches('.mine')
 }
 
 function renderDay(slots) {
@@ -137,7 +149,7 @@ function renderDay(slots) {
   const row = (s,type,text) => '<li class="'+type+'"><strong>'+timeOf(s)+'</strong><span>'+text+'</span></li>'
   put('#day','<h2>'+long(chosen)+'</h2><ul>'
     +booked().filter(s => dayOf(s) === chosen).map(s => row(s,'own','geboekt')).join('')
-    +slots.filter(s => dayOf(s) === chosen).map(s => fits(s) ? row(s,'fit','past') : row(s,'other','past niet')).join('')+'</ul>')
+    +(view === 'own' ? [] : slots).filter(s => dayOf(s) === chosen).map(s => fits(s) ? row(s,'fit','past') : row(s,'other','past niet')).join('')+'</ul>')
 }
 
 function renderSwitches() {
@@ -218,7 +230,8 @@ document.onclick = async e => {
     await fetch('logout',{method:'POST',headers:{'Content-Type':'application/json','X-DIV':'1'},body:'{}'})
     return location.reload()
   }
-  if (x.month) { month = x.month; chosen = [...free().filter(fits),...free(),...upcoming()].map(dayOf).find(day => day.startsWith(month)) || chosen; renderCalendar(free()); renderDay(free()) }
+  if (x.month) { month = x.month; chosen = shown().map(dayOf).find(day => day.startsWith(month)) || chosen; renderCalendar(free()); renderDay(free()) }
+  if (x.view && x.view !== view) { view = x.view; chosen = shown().map(dayOf).find(day => day.startsWith(month)) || shown().map(dayOf)[0]; month = (chosen || month).slice(0,7); render() }
   if (x.day) { chosen = x.day; renderCalendar(free()); renderDay(free()) }
   if (b.id === 'alerts') { help = a.on ? '' : 'alerts'; change(c => ({action:'alerts',on:!c.alerts?.on})) }
   if (b.id === 'auto') { help = d.config.auto ? '' : 'auto'; change(c => ({action:'auto',on:!c.auto})) }

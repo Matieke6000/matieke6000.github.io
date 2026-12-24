@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#e8ecfb">
+<meta name="theme-color" content="#fff0dd">
 <meta name="robots" content="noindex,nofollow">
 <title>DIV Alken</title>
-<link rel="stylesheet" href="style.css?v=e550402ccf">
-<script defer src="demo.js?v=442fbaded9"></script>
-<script defer src="app.js?v=ee82642009"></script>
+<link rel="stylesheet" href="style.css?v=73002ce753">
+<script defer src="demo.js?v=1cfba52346"></script>
+<script defer src="app.js?v=d8b3df21d9"></script>
 </head>
 <body>
-<header><strong><b>DIV</b> demo</strong><a id="site" class="quiet" target="_blank" rel="noopener noreferrer">DIV-website ↗</a><button id="face" class="quiet"></button></header>
+<header><strong><b>DIV</b> demo</strong><a id="site" class="quiet" target="_blank" rel="noopener noreferrer">DIV-website ↗</a></header>
 <main>
 <section class="hero" aria-labelledby="headline">
   <h1 id="headline" aria-live="polite">Even laden…</h1>
@@ -24,6 +24,9 @@
     <div class="board">
       <div id="months" role="group" aria-label="Maand"></div>
       <div id="calendar"></div>
+    </div>
+    <div class="view" role="group" aria-label="Wat toont de kalender?">
+      <button data-view="free" aria-pressed="true">Vrij</button><button data-view="own" aria-pressed="false">Geboekt</button>
     </div>
     <div id="day" aria-live="polite" hidden></div>
   </div>
