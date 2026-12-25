@@ -27,7 +27,9 @@ function monday(now=Date.now()/1000) {
 }
 // Shows how the page looks when DIV has nothing left.
 const full = ['?onbeschikbaar','?volboekt'].includes(location.search)
-const settings = () => ({looks:24, ...JSON.parse(localStorage.getItem(KEY)) || {...START, bookings:[plus(monday(),-7)+'T15:00',plus(monday(),-7)+'T15:10',plus(monday(),3)+'T15:30']}})
+// build.sh makes the calendar files for these days.
+const booked = now => [plus(monday(now),-7)+'T15:00',plus(monday(now),-7)+'T15:10',plus(monday(now),3)+'T15:30']
+const settings = () => ({...START, ...JSON.parse(localStorage.getItem(KEY)), bookings:booked()})
 
 // The same choice as preferences.select() and ranked().
 function ranked(group, room, wanted) {
@@ -157,5 +159,5 @@ window.fetch = async (url, options={}) => {
   const status = save(JSON.parse(options.body))
   return answer({}, status)
 }
-window.demo = {select, summary, checks, info, valid}
+window.demo = {booked, select, summary, checks, info, valid}
 })()

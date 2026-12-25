@@ -36,7 +36,9 @@ const gone = () => {
 }
 const fits = s => d.choices.includes(s)
 const isBooked = s => booked().includes(s.slice(0,16))
-const upcoming = () => booked().filter(s => dayOf(s) >= today())
+const upcoming = () => booked().filter(s => dayOf(s) >= today()).sort()
+// The green plus puts bookings in the owner's own calendar.
+const adding = n => (n === 1 ? 'Deze afspraak' : 'Deze '+n+' afspraken')+' in uw agenda zetten'
 // Replace a part only when it changed, and keep the keyboard focus on the same control.
 const drawn = {}
 function put(root, html) {
@@ -156,6 +158,11 @@ function renderHeadline(slots, wanted) {
     : say('none','Geen afspraken beschikbaar')
   // Safari on the iPhone cut off a title that grew to two lines; a new element is drawn whole.
   put('#headline','<span>'+text+'</span>')
+  const plus = $('#add')
+  plus.hidden = view !== 'own' || !text.includes('say-own')
+  if (own) plus.href = 'agenda/vanaf-'+dayOf(upcoming()[0])+'.ics'
+  plus.title = adding(own)
+  plus.setAttribute('aria-label',adding(own))
 }
 
 function renderCalendar(slots) {
@@ -223,7 +230,8 @@ function renderDay(slots) {
     const row = (s,type,text) => '<li class="'+type+'"><strong>'+timeOf(s)+'</strong><span>'+text+'</span></li>', here = list => list.filter(s => dayOf(s) === chosen)
     const open = here(view === 'own' ? upcoming() : slots), lost = open.length ? [] : here(taken())
     put('#day','<h2>'+long(chosen)+'</h2><ul>'+open.map(s => view === 'own' ? row(s,'own','geboekt') : fits(s) ? row(s,'fit','past bij u') : row(s,'other','past niet')).join('')
-      +lost.map(s => row(s,'gone','al weg')).join('')+'</ul>'+(lost.length ? '<p>'+(lost.length === 1 ? 'Deze was beschikbaar, maar is nu weg.' : 'Deze waren beschikbaar, maar zijn nu weg.')+'</p>' : ''))
+      +lost.map(s => row(s,'gone','al weg')).join('')+'</ul>'+(lost.length ? '<p>'+(lost.length === 1 ? 'Deze was beschikbaar, maar is nu weg.' : 'Deze waren beschikbaar, maar zijn nu weg.')+'</p>' : '')
+      +(view === 'own' ? '<a class="add" href="agenda/'+chosen+'.ics" title="'+adding(open.length)+'" aria-label="'+adding(open.length)+'"></a>' : ''))
   } else put('#day',jump || none)
   point()
 }
@@ -328,6 +336,8 @@ document.onclick = async e => {
     e.preventDefault()
     return toChecks()
   }
+  // A computer only downloads the file; a phone opens its calendar by itself.
+  if (e.target.closest('.add') && matchMedia('(hover:hover)').matches) toast('Open het bestand om dit in uw agenda te zetten')
   const b = e.target.closest('button')
   if (!b || !d && b.id !== 'logout') return
   const x = b.dataset, a = d?.config.alerts || {}
