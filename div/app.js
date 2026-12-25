@@ -149,7 +149,10 @@ const first = () => shown().map(dayOf)[0]
 function render() {
   const slots = free(), wanted = slots.filter(fits)
   document.body.classList.toggle('booked',view === 'own')
-  document.body.classList.toggle('none',!!d.state.success && !slots.length)
+  const none = !!d.state.success && !slots.length
+  document.body.classList.toggle('none',none)
+  // The bar of the phone with the time and the battery gets the colour of the page.
+  $('[name=theme-color]').content = view === 'own' ? '#d3f0de' : none ? '#ffd6cf' : '#ffe6c8'
   $('#view').setAttribute('aria-checked',view === 'own')
   // Start on the first day there is something; later on nothing moves by itself.
   if (!month) chosen = first()
