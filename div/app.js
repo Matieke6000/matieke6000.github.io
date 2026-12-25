@@ -1,8 +1,6 @@
 const $ = q => document.querySelector(q), $$ = q => [...document.querySelectorAll(q)]
 const esc = x => String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const ZONE = 'Europe/Brussels', HORIZON = 63
-// With this address the blue counters always show, to judge the busiest day there can be.
-const ALL = location.search === '?alles'
 const DAYS = ['maandag','dinsdag','woensdag','donderdag','vrijdag','zaterdag','zondag']
 const PARTS = [['Nacht','0–6 uur'],['Ochtend','6–12 uur'],['Middag','12–18 uur'],['Avond','18–24 uur']]
 
@@ -26,9 +24,8 @@ const now = () => Date.now()/1000
 const today = () => dateOf(now())
 const seen = text => '<a class="say-seen" href="#checks">'+text+'</a>'
 const when = t => (dateOf(t) === today() ? '' : inZone(t,{weekday:'long'})+' ')+'om '+seen(hour(t))
-const table = (heads,rows,empty) => rows.length ? '<div class="scroll"><table><thead><tr>'+heads.map(h => '<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r => '<tr>'+r.map(v => '<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>' : '<p>'+empty+'</p>'
 
-let d, month, chosen, view = 'free', kind = 'days', by = 'part', help = '', queue = Promise.resolve(), hush, asking, opened
+let d, month, chosen, view = 'free', kind = 'days', by = 'part', help = '', queue = Promise.resolve(), hush, asking, opened, hit, whole
 
 const free = () => (d.state.observed || []).filter(s => Date.parse(s)/1000 > now() && !isBooked(s))
 const booked = () => d.config.bookings || []
@@ -131,7 +128,6 @@ function render() {
   const slots = free(), wanted = slots.filter(fits)
   document.body.classList.toggle('booked',view === 'own')
   document.body.classList.toggle('none',!!d.state.success && !slots.length)
-  document.body.classList.toggle('looks',!!d.state.success && !slots.length || ALL)
   $('#view').setAttribute('aria-checked',view === 'own')
   // Start on the first day there is something; later on nothing moves by itself.
   if (!month) chosen = first()
@@ -145,6 +141,7 @@ function render() {
   renderConditions()
   renderChecks()
   renderMoments()
+  renderLog()
   renderRecords()
 }
 
@@ -178,7 +175,7 @@ function renderCalendar(slots) {
   for (const s of booked()) (own[dayOf(s)] ||= []).push(s)
   for (const s of gone()) (away[dayOf(s)] ||= []).push(s)
   // Only when nothing is open, show how often was looked since the last booking: nothing was missed.
-  const months = new Set([month]), looked = m => slots.length && !ALL ? 0 : Object.entries(d.days).reduce((n,[day,k]) => n+(day.startsWith(m) ? k : 0),0)
+  const months = new Set([month]), looked = m => slots.length ? 0 : Object.entries(d.days).reduce((n,[day,k]) => n+(day.startsWith(m) ? k : 0),0)
   // Early in a month the looks of the last days are still worth a tab.
   const before = plus(start,-7).slice(0,7)
   if (looked(before)) months.add(before)
@@ -200,7 +197,7 @@ function renderCalendar(slots) {
   for (let day = month+'-01'; day.startsWith(month); day = plus(day,1)) {
     const list = dates[day] || [], mine = (own[day] || []).length, good = list.filter(fits).length, rest = list.length-good
     const lost = (away[day] || []).length
-    const seen = (!slots.length || ALL) && d.days[day] ? '<em class="seen" title="'+d.days[day]+' keer gekeken">'+d.days[day]+'</em>' : ''
+    const seen = !slots.length && d.days[day] ? '<em class="seen" title="'+d.days[day]+' keer gekeken">'+d.days[day]+'</em>' : ''
     if (!list.length && !mine && !lost) {
       html += '<span class="cell'+(day < start ? ' past' : day === start ? ' today' : '')+(seen && ' looked')+'">'+(+day.slice(8))+seen+'</span>'
       continue
@@ -234,14 +231,16 @@ function renderDay(slots) {
   card.className = chosen ? '' : jump ? 'empty low' : 'empty'
   card.hidden = !chosen && !jump && !none
   if (chosen) {
-    const row = (s,type,text) => '<li class="'+type+'"><strong>'+timeOf(s)+'</strong><span>'+text+'</span></li>', here = list => list.filter(s => dayOf(s) === chosen)
-    const open = here(view === 'own' ? upcoming() : slots), lost = here(taken())
-    // A time that is gone can be touched to see when it came and went; alone on a day it tells right away.
-    if (!lost.includes(opened)) opened = open.length ? undefined : lost[0]
-    const p = opened && d.periods.find(p => p.slot === opened && p.gone)
+    const here = list => list.filter(s => dayOf(s) === chosen), open = here(view === 'own' ? upcoming() : slots), lost = here(taken())
+    // Touch a time to see when it came and went. A day with only times that are gone tells right away.
+    if (view === 'own') opened = undefined
+    else if (!lost.concat(open).includes(opened)) opened = open.length ? undefined : lost[0]
+    const row = (s,type,text) => '<li class="'+type+'">'+(view === 'own' ? '<strong>'+timeOf(s)+'</strong><span>'+text+'</span>' : '<button data-time="'+s+'" aria-pressed="'+(s === opened)+'" aria-label="'+timeOf(s)+' '+text+'">'+timeOf(s)+'</button>')+'</li>'
+    const p = opened && d.periods.find(p => p.slot === opened)
     put('#day','<h2>'+long(chosen)+'</h2><ul>'+open.map(s => view === 'own' ? row(s,'own','geboekt') : fits(s) ? row(s,'fit','past bij u') : row(s,'other','past niet')).join('')
-      +lost.map(s => '<li class="gone"><button data-gone="'+s+'" aria-pressed="'+(s === opened)+'" aria-label="'+timeOf(s)+' al weg">'+timeOf(s)+'</button></li>').join('')+'</ul>'
-      +(p ? '<p class="story"><span>Beschikbaar <b>'+(p.cut ? 'al langer' : brief(p.first))+'</b></span><span>Weg <b>'+(dateOf(p.gone) === dateOf(p.first) && !p.cut ? hour(p.gone) : brief(p.gone))+'</b></span></p>' : '')
+      +lost.map(s => row(s,'gone','al weg')).join('')+'</ul>'
+      +(p ? '<button class="story'+(p.gone ? ' lost' : '')+'" data-log="'+opened+'" title="Tonen in het logboek"><span>Beschikbaar '+(p.gone ? '' : 'sinds ')+'<b>'+(p.cut ? 'al langer' : brief(p.first))+'</b></span>'
+        +(p.gone ? '<span>Weg <b>'+(dateOf(p.gone) === dateOf(p.first) && !p.cut ? hour(p.gone) : brief(p.gone))+'</b></span>' : '')+'</button>' : '')
       +(view === 'own' ? '<a class="add" href="agenda/'+chosen+'.ics" title="'+adding(open.length)+'" aria-label="'+adding(open.length)+'"></a>' : ''))
   } else put('#day',jump || none)
   point()
@@ -334,12 +333,68 @@ function renderMoments() {
   $('#gone').textContent = !d.closed ? '—' : m < 60 ? 'minder dan 1 uur' : (m/60).toLocaleString('nl-BE',{maximumFractionDigits:1})+' uur'
 }
 
+// What happened, the newest first: what came, what was gone again, and how often was looked in between.
+function renderLog() {
+  const log = new Map(), at = t => log.get(t) || log.set(t,{at:t,came:[],left:[]}).get(t)
+  for (const [t,ok] of d.checks) at(t).failed = !ok
+  for (const p of d.periods) {
+    if (!p.cut) at(p.first).came.push(p)
+    if (p.gone && !isBooked(p.slot)) at(p.gone).left.push(p)
+  }
+  if (d.config.booked_at) at(d.config.booked_at).booked = true
+  const found = hit && d.periods.find(p => p.slot === hit), rows = []
+  for (const e of [...log.values()].sort((a,b) => b.at-a.at)) {
+    const add = (kind,more) => rows.push({at:e.at,day:dateOf(e.at),kind,...more})
+    if (e.left.length) add('gone',{list:e.left,hit:!!found && found.gone === e.at})
+    if (e.booked) add('own')
+    if (e.came.length) add(e.came.some(p => p.fit) ? 'fit' : 'other',{list:e.came,hit:found?.first === e.at})
+    if (e.left.length || e.booked || e.came.length) continue
+    // Looks without news become one line.
+    const kind = e.failed ? 'failed' : 'seen', last = rows.at(-1)
+    if (last?.kind === kind && last.day === dateOf(e.at)) last.n++
+    else add(kind,{n:1})
+  }
+  // The times have the colour of their blocks in the calendar, in the order of the days.
+  const times = r => {
+    const days = {}
+    for (const p of [...r.list].sort((a,b) => a.slot < b.slot ? -1 : 1)) (days[dayOf(p.slot)] ||= []).push(p)
+    return Object.entries(days).map(([day,list]) => {
+      const some = list.length > 8 && !list.some(p => p === found) ? list.slice(0,7) : list
+      return '<span class="when">'+words(day,{weekday:'short',day:'numeric',month:'short',year:year(day)}).replaceAll('.','')+some.map(p => '<i class="'+(r.kind === 'gone' ? 'gone' : p.fit ? 'fit' : 'other')+(p === found ? ' hit' : '')+'">'+timeOf(p.slot)+'</i>').join('')+(some.length < list.length ? ' +'+(list.length-some.length) : '')+'</span>'
+    }).join('')
+  }
+  const text = r => r.kind === 'seen' ? '<b>'+(r.n > 1 ? r.n+' keer gekeken' : 'Gekeken')+'</b>'
+    : r.kind === 'failed' ? '<b>Kijken lukte niet</b>'+(r.n > 1 ? '<span>'+r.n+' keer</span>' : '')
+    : r.kind === 'own' ? '<b>Geboekt</b>'
+    : '<b>'+(r.kind === 'gone' ? 'Al weg' : 'Beschikbaar')+'</b>'+times(r)
+  // A few days are enough, unless one asks for more or looks for something older.
+  const some = whole || rows.findLastIndex(r => r.hit) >= 12 ? rows : rows.slice(0,12)
+  let day, html = ''
+  for (const r of some) {
+    if (r.day !== day) html += '<li class="day">'+(r.day === today() ? 'vandaag' : long(r.day))+'</li>'
+    day = r.day
+    html += '<li class="'+r.kind+(r.hit ? ' hit' : '')+'"><time>'+hour(r.at)+'</time><div>'+text(r)+'</div></li>'
+  }
+  if (some.length < rows.length) html += '<li class="rest"><button class="quiet" data-whole>Toon alles</button></li>'
+  put('#log',html || '<li class="rest">Nog niets gebeurd.</li>')
+}
+// Show in the log when a time came and when it was gone again.
+function toLog(slot) {
+  hit = slot
+  renderLog()
+  $('#logbook').focus({preventScroll:true})
+  const rows = $$('#log li.hit').map(e => e.getBoundingClientRect())
+  if (!rows.length) return $('#logbook').scrollIntoView()
+  const top = rows[0].top, bottom = rows.at(-1).bottom
+  // Both in the middle of the screen, or else the last one at the top.
+  scrollTo({top:scrollY+(bottom-top < innerHeight*.8 ? (top+bottom-innerHeight)/2 : top-90)})
+}
+
+// Every look with its steps, for whoever looks after the app.
 function renderRecords() {
-  put('#records',table(['Tijd','Resultaat','Duur','Beschikbaar','Past','Stappen'],
-    d.runs.map(r => [moment(r.at),esc(r.status),r.seconds === undefined ? '—' : r.seconds+' s',r.full ? 'Volboekt' : r.observed?.length ?? '—',r.matches?.length ?? '—',(r.trace || []).map(esc).join('<br>') || '—']),'Nog geen controles.')
-    +table(['Afspraak','Kwam erbij','Laatst gezien','Weg sinds'],
-    d.periods.map(p => [moment(p.slot),p.cut ? 'Vroeger' : moment(p.first),moment(p.last),p.gone ? moment(p.gone) : 'Nog niet']),'Nog geen afspraken gezien.')
-    +(d.form ? '<p>Formulier van DIV: '+d.form.fields.map(f => esc(f.label || f.type)+(f.required ? ' (verplicht)' : '')).join(', ')+'</p>' : ''))
+  const more = r => [esc(r.status),r.seconds === undefined ? '' : r.seconds+' s',r.full ? 'volboekt' : r.observed && r.observed.length+' beschikbaar',r.matches?.length && r.matches.length+' past'].filter(Boolean).join(', ')
+  put('#records',(d.runs.map(r => '<li><b>'+moment(r.at)+'</b> '+more(r)+(r.trace?.length ? '<small>'+r.trace.map(esc).join('<br>')+'</small>' : '')+'</li>').join('') || '<li>Nog geen controles.</li>')
+    +(d.form ? '<li>Formulier van DIV: '+d.form.fields.map(f => esc(f.label || f.type)+(f.required ? ' (verplicht)' : '')).join(', ')+'</li>' : ''))
 }
 
 document.onclick = async e => {
@@ -348,7 +403,7 @@ document.onclick = async e => {
     return toChecks()
   }
   // "Al weg" in the legend shows the first day with such a time.
-  if (d && gone().length && e.target.closest('.legend .gone')) { opened = gone()[0]; return show('free',dayOf(opened)) }
+  if (d && gone().length && e.target.closest('.legend .gone')) return show('free',dayOf(gone()[0]))
   // A computer only downloads the file; a phone opens its calendar by itself.
   if (e.target.closest('.add')) {
     localStorage.setItem('div-hint','gezien')
@@ -373,7 +428,9 @@ document.onclick = async e => {
   // With nothing open, the same day again closes it.
   if (x.day) b.matches('.dim') ? show(view === 'own' ? 'free' : 'own',x.day) : show(view,x.day === chosen && !first() ? null : x.day)
   if (x.look !== undefined) ask()
-  if (x.gone) { opened = opened === x.gone ? undefined : x.gone; renderDay(free()) }
+  if (x.time) { opened = opened === x.time ? undefined : x.time; renderDay(free()) }
+  if (x.log) toLog(x.log)
+  if (x.whole !== undefined) { whole = true; renderLog() }
   if (b.id === 'alerts') { help = a.on ? '' : 'alerts'; change(c => ({action:'alerts',on:!c.alerts?.on})) }
   if (b.id === 'auto') { help = d.config.auto ? '' : 'auto'; change(c => ({action:'auto',on:!c.auto})) }
   if (x.trial !== undefined) change(() => ({action:'alerts',on:true}),'Het proefbericht komt eraan')

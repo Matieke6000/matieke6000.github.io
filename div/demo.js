@@ -108,14 +108,15 @@ function summary(rows, since=0) {
     for (const s of Object.keys(active))
       if ((row.full || row.coverage.includes(s.slice(0,10))) && !row.observed.includes(s) && row.at < Date.parse(s)/1000) { active[s].gone = row.at; delete active[s] }
     for (const s of row.observed) {
-      if (!active[s]) periods.push(active[s] = {slot:s, before:Math.max(previous[s.slice(0,10)] || 0, booked || 0) || null, first:row.at, cut:false, lead:Math.round((Date.parse(s)/1000-row.at)/8640)/10, gone:null})
+      if (!active[s]) periods.push(active[s] = {slot:s, before:Math.max(previous[s.slice(0,10)] || 0, booked || 0) || null, first:row.at, cut:false, lead:Math.round((Date.parse(s)/1000-row.at)/8640)/10, gone:null, fit:false})
       active[s].last = row.at
+      active[s].fit ||= row.matches.includes(s)
     }
     for (const day of row.coverage) previous[day] = row.at
     if (row.full) booked = row.at
   }
   const spans = periods.filter(p => p.gone).map(p => (p.last-p.first)/60).sort((a,b) => a-b), n = spans.length
-  return {count:rows.length, since:rows[0].at, runs:rows.slice(-100).reverse(), days, periods:periods.reverse(),
+  return {count:rows.length, since:rows[0].at, runs:rows.slice(-100).reverse(), checks:rows.slice(-500).map(r => [r.at,+(r.status === 'ok')]), days, periods:periods.reverse(),
     median:n ? (spans[Math.floor((n-1)/2)]+spans[Math.floor(n/2)])/2 : null, closed:n, censored:Object.keys(active).length}
 }
 // A look on request takes a moment, and is possible once an hour.
@@ -125,8 +126,6 @@ function info(now=Date.now()/1000) {
   const rows = checks(now, full).filter(r => r.at <= asked || r.at > asked+1800), config = settings()
   if (asked && now >= asked+WAIT) rows.splice(rows.filter(r => r.at <= asked).length,0,{...rows.at(-1), at:Math.floor(asked)})
   const past = summary(rows,config.booked_at)
-  // The busiest page there can be: every kind on one day, and a counter on each day around it.
-  if (location.search === '?alles') for (let n = -14; n < 9; n++) past.days[plus(monday(),n)] = 24
   const last = rows.at(-1), look = now < asked+WAIT ? 'busy' : now < asked+HOUR ? 'wait' : 'ready'
   return {state:{...last, checked:last.at, success:last.at, asked}, look, config, form:null, url:AGENDA, choices:select(last.observed,config,now),
     due:Math.ceil((Math.max(now+1,last.at+24/config.looks*HOUR-1800)-1020)/HOUR)*HOUR+1020, limits:LIMITS, ...past}

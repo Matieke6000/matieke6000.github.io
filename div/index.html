@@ -6,15 +6,15 @@
 <meta name="theme-color" content="#fff0dd">
 <meta name="robots" content="noindex,nofollow">
 <title>DIV Alken</title>
-<link rel="stylesheet" href="style.css?v=d9e73e6b48">
-<script defer src="demo.js?v=87b7656f26"></script>
-<script defer src="app.js?v=bd43a5f5a2"></script>
+<link rel="stylesheet" href="style.css?v=9b446c90e9">
+<script defer src="demo.js?v=ea6801bf3b"></script>
+<script defer src="app.js?v=b8e20e6cd5"></script>
 </head>
 <body>
 <header><strong><b>DIV</b> demo</strong><a id="site" class="quiet" target="_blank" rel="noopener noreferrer">DIV-website ↗</a></header>
 <main>
 <section class="hero" aria-labelledby="headline">
-  <div class="title"><h1 id="headline" aria-live="polite">Even laden…</h1><a id="add" class="add" hidden><small aria-hidden="true">Klik hierop om toe te voegen aan uw kalender<svg viewBox="0 0 26 26"><path d="M2 21C13 23 20 17 19 5M13 10l6-6 5 7"/></svg></small></a></div>
+  <div class="title"><h1 id="headline" aria-live="polite">Even laden…</h1><a id="add" class="add" hidden><small aria-hidden="true">Voeg toe aan kalender<svg viewBox="0 0 26 26"><path d="M2 21C13 23 20 17 19 5M13 10l6-6 5 7"/></svg></small></a></div>
   <div class="stage">
     <ul class="legend">
       <li class="own">Geboekt</li>
@@ -67,7 +67,12 @@
     <div id="look"></div>
     <div class="figures"><div><strong id="count">—</strong><span>keer gekeken</span></div><div><strong id="success">—</strong><span>gelukt</span></div></div>
     <div class="line"><span>Keer per dag</span><div class="well stepper"><button data-looks="-1" aria-label="Minder vaak kijken">−</button><output id="looks"></output><button data-looks="1" aria-label="Vaker kijken">+</button></div></div>
-    <details><summary>Details</summary><div id="records"></div></details>
+  </article>
+
+  <article id="logbook" tabindex="-1">
+    <h2>Logboek</h2>
+    <ol id="log"></ol>
+    <details><summary>Details</summary><ul id="records"></ul></details>
   </article>
 </section>
 </main>
