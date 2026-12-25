@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#fff0dd">
 <meta name="robots" content="noindex,nofollow">
 <title>DIV Alken</title>
-<link rel="stylesheet" href="style.css?v=a63f739d15">
-<script defer src="demo.js?v=6fe2208a5a"></script>
-<script defer src="app.js?v=25ab64f90c"></script>
+<link rel="stylesheet" href="style.css?v=504273e1e2">
+<script defer src="demo.js?v=630c390a6a"></script>
+<script defer src="app.js?v=8ed5b5f737"></script>
 </head>
 <body>
 <header><strong><b>DIV</b> demo</strong><a id="site" class="quiet" target="_blank" rel="noopener noreferrer">DIV-website ↗</a></header>
@@ -61,10 +61,12 @@
     <div class="line"><span>Meestal weer weg na</span><output id="gone">—</output></div>
   </article>
 
-  <article>
+  <article id="checks" tabindex="-1">
     <h2>Controles</h2>
     <div id="gauge"></div>
+    <div id="look"></div>
     <div class="figures"><div><strong id="count">—</strong><span>keer gekeken</span></div><div><strong id="success">—</strong><span>gelukt</span></div></div>
+    <div class="line"><span>Keer per dag</span><div class="well stepper"><button data-looks="-1" aria-label="Minder vaak kijken">−</button><output id="looks"></output><button data-looks="1" aria-label="Vaker kijken">+</button></div></div>
     <details><summary>Details</summary><div id="records"></div></details>
   </article>
 </section>

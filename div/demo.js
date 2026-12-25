@@ -3,8 +3,8 @@
 (() => {
 const KEY = 'div-demo-3', ZONE = 'Europe/Brussels', HOUR = 3600, HOURS = 480
 const AGENDA = 'https://agenda.appoint.be/e/aHN0UVJrME14VXRZZjhHUXhFQzBIUWEvRkQyNEtvQ0dxbEgzdW84TkNqK2RtdmhXa2tPd0g4bTZIcWlvUDR6VzRIdHg2anZiY1JBK2xaRTNVZTlGY2tWWWZUZWtiR0RY'
-const START = {days:[1,4], reserve:[], start:'14:00', end:'16:00', preferred:['15:00','15:10'], daily:2, weekly:4, confirmed:{}}
-const LIMITS = {daily:2, weekly:14}
+const START = {days:[1,4], reserve:[], start:'14:00', end:'16:00', preferred:['15:00','15:10'], daily:2, weekly:4, looks:24, confirmed:{}}
+const LIMITS = {daily:2, weekly:14, looks:[1,2,3,4,6,8,12,24]}
 const pad = n => String(n).padStart(2,'0')
 const local = s => new Intl.DateTimeFormat('sv-SE',{timeZone:ZONE,dateStyle:'short',timeStyle:'short'}).format(s*1000).replace(' ','T')
 const minutes = t => +t.slice(0,2)*60 + +t.slice(3,5)
@@ -27,7 +27,7 @@ function monday(now=Date.now()/1000) {
 }
 // Shows how the page looks when DIV has nothing left.
 const full = ['?onbeschikbaar','?volboekt'].includes(location.search)
-const settings = () => JSON.parse(localStorage.getItem(KEY)) || {...START, bookings:[plus(monday(),-7)+'T15:00',plus(monday(),-7)+'T15:10',plus(monday(),3)+'T15:30']}
+const settings = () => ({looks:24, ...JSON.parse(localStorage.getItem(KEY)) || {...START, bookings:[plus(monday(),-7)+'T15:00',plus(monday(),-7)+'T15:10',plus(monday(),3)+'T15:30']}})
 
 // The same choice as preferences.select() and ranked().
 function ranked(group, room, wanted) {
@@ -83,12 +83,13 @@ function checks(now, booked=false) {
     [2,'11:00',20,-1],[2,'11:10',20,-1],[2,'11:20',20,12],[2,'13:40',55,54],
     [3,'09:30',44,41],[3,'14:40',9,-1],[3,'15:00',9,-1],[3,'15:10',7,-1],[3,'15:20',7,3],
     [7,'15:00',30,26],[7,'15:10',30,25]]
-  const rows = []
+  // With nothing left it all went a while ago.
+  const shift = booked ? 136 : 0, rows = []
   for (let ago=HOURS-1; ago>=0; ago--) {
     const row = {at:last-ago*HOUR, status:'ok', seconds:+(3.4+ago%7/5).toFixed(2), trace:['0.6s document HTTP 200']}
     rows.push(row)
     if ([38,131,132,133,260].includes(ago)) { row.status = 'agenda TimeoutError'; row.seconds = 41.2; continue }
-    const observed = plan.filter(p => p[2] >= ago && p[3] < ago && !(booked && ago < 3)).map(p => slot(dates[p[0]],p[1])).sort()
+    const observed = plan.filter(p => p[2]+shift >= ago && p[3]+shift < ago).map(p => slot(dates[p[0]],p[1])).sort()
     row.trace.push('2.6s klik Ga naar de eerst mogelijke afspraak', observed.length ? '3.4s '+observed.length+' vrij' : '3.4s melding: volledig volboekt')
     Object.assign(row, {observed, coverage:observed.length ? dates : [], full:!observed.length, matches:select(observed,START,row.at), revision:0})
   }
@@ -97,11 +98,12 @@ function checks(now, booked=false) {
 // The same bookkeeping as history.summary().
 function summary(rows) {
   const active = {}, previous = {}, periods = [], days = {}
-  let booked = null
+  let booked = null, idle = 0
   for (const row of rows) {
     if (!row.observed) continue
     const date = local(row.at).slice(0,10)
     days[date] = (days[date] || 0)+1
+    idle = row.observed.length ? 0 : idle+1
     for (const s of Object.keys(active))
       if ((row.full || row.coverage.includes(s.slice(0,10))) && !row.observed.includes(s) && row.at < Date.parse(s)/1000) { active[s].gone = row.at; delete active[s] }
     for (const s of row.observed) {
@@ -112,24 +114,35 @@ function summary(rows) {
     if (row.full) booked = row.at
   }
   const spans = periods.filter(p => p.gone).map(p => (p.last-p.first)/60).sort((a,b) => a-b), n = spans.length
-  return {count:rows.length, since:rows[0].at, runs:rows.slice(-100).reverse(), days, periods:periods.reverse(),
+  return {count:rows.length, since:rows[0].at, runs:rows.slice(-100).reverse(), days, idle, periods:periods.reverse(),
     median:n ? (spans[Math.floor((n-1)/2)]+spans[Math.floor(n/2)])/2 : null, closed:n, censored:Object.keys(active).length}
 }
+// A look on request takes a moment, and is possible once an hour.
+let asked = 0
+const WAIT = 3
 function info(now=Date.now()/1000) {
-  const rows = checks(now, full), last = rows.at(-1), config = settings()
-  return {state:{...last, checked:last.at, success:last.at}, config, form:null, url:AGENDA, choices:select(last.observed,config,now), due:last.at+HOUR, limits:LIMITS, ...summary(rows)}
+  const rows = checks(now, full).filter(r => r.at <= asked || r.at > asked+1800), config = settings()
+  if (asked && now >= asked+WAIT) rows.splice(rows.filter(r => r.at <= asked).length,0,{...rows.at(-1), at:Math.floor(asked)})
+  const last = rows.at(-1), look = now < asked+WAIT ? 'busy' : now < asked+HOUR ? 'wait' : 'ready'
+  return {state:{...last, checked:last.at, success:last.at, asked}, look, config, form:null, url:AGENDA, choices:select(last.observed,config,now),
+    due:Math.ceil((Math.max(now+1,last.at+24/config.looks*HOUR-1800)-1020)/HOUR)*HOUR+1020, limits:LIMITS, ...summary(rows)}
 }
 
 function valid(c) {
   const clock = /^([01]\d|2[0-3]):[0-5]\d$/, days = [...c.days,...c.reserve], [a,b] = c.preferred, whole = (n,max) => Number.isInteger(n) && n >= 1 && n <= max
   return c.days.length && new Set(days).size === days.length && [c.start,c.end,a,b].every(t => clock.test(t))
-    && c.start <= a && a < b && b <= c.end && minutes(b)-minutes(a) === 10 && whole(c.daily,LIMITS.daily) && whole(c.weekly,LIMITS.weekly)
+    && c.start <= a && a < b && b <= c.end && minutes(b)-minutes(a) === 10 && whole(c.daily,LIMITS.daily) && whole(c.weekly,LIMITS.weekly) && LIMITS.looks.includes(c.looks)
 }
 function save(data) {
+  if (data.action === 'check') {
+    if (info().look !== 'ready') return 409
+    asked = Date.now()/1000
+    return 200
+  }
   const c = settings()
   if (data.revision !== (c.revision || 0)) return 409
   if (data.action === 'settings') {
-    for (const k of ['days','reserve','preferred','daily','weekly','start','end']) c[k] = data[k]
+    for (const k of ['days','reserve','preferred','daily','weekly','looks','start','end']) c[k] = data[k]
     if (!valid(c)) return 400
   } else if (data.action === 'alerts') c.alerts = {on:data.on, topic:'jouw-naam-komt-hier'}
   else if (data.action === 'auto') c.auto = data.on

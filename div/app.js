@@ -21,10 +21,11 @@ const hour = t => inZone(t,{hour:'2-digit',minute:'2-digit'})
 const dateOf = t => new Date(t*1000).toLocaleDateString('sv-SE',{timeZone:ZONE})
 const now = () => Date.now()/1000
 const today = () => dateOf(now())
-const when = t => (dateOf(t) === today() ? '' : inZone(t,{weekday:'long'})+' ')+'om '+hour(t)
+const seen = text => '<a class="say-seen" href="#checks">'+text+'</a>'
+const when = t => (dateOf(t) === today() ? '' : inZone(t,{weekday:'long'})+' ')+'om '+seen(hour(t))
 const table = (heads,rows,empty) => rows.length ? '<div class="scroll"><table><thead><tr>'+heads.map(h => '<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r => '<tr>'+r.map(v => '<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>' : '<p>'+empty+'</p>'
 
-let d, month, chosen, view = 'free', kind = 'days', by = 'part', help = '', queue = Promise.resolve(), hush
+let d, month, chosen, view = 'free', kind = 'days', by = 'part', help = '', queue = Promise.resolve(), hush, asking
 
 const free = () => (d.state.observed || []).filter(s => Date.parse(s)/1000 > now() && !isBooked(s))
 const booked = () => d.config.bookings || []
@@ -77,9 +78,44 @@ function change(make, done='Opgeslagen') {
   })
 }
 const settings = make => change(c => {
-  const {days,reserve,start,end,preferred,daily,weekly} = c
-  return {action:'settings',days,reserve,start,end,preferred,daily,weekly,...make(c)}
+  const {days,reserve,start,end,preferred,daily,weekly,looks} = c
+  return {action:'settings',days,reserve,start,end,preferred,daily,weekly,looks,...make(c)}
 })
+
+// Possible once an hour, and not while DIV refuses or fails.
+function lookButton() {
+  const busy = asking || d.look === 'busy'
+  return !busy && !d.look ? '' : '<button class="look" data-look'+(busy || d.look !== 'ready' ? ' disabled' : '')+'>'+(busy ? 'We kijken nu…' : d.look === 'wait' ? 'Gekeken om '+hour(d.state.asked) : 'Controleer nu')+'</button>'
+}
+// Everything blue leads to the place where one chooses how often is looked.
+function toChecks() {
+  const box = $('#checks')
+  box.scrollIntoView()
+  box.focus({preventScroll:true})
+  box.classList.remove('flash')
+  box.offsetWidth
+  box.classList.add('flash')
+}
+// Ask for one look at DIV now, and follow it until the answer is there.
+async function ask() {
+  const before = d.state.checked
+  asking = true
+  render()
+  try {
+    const res = await fetch('api',{method:'POST',headers:{'Content-Type':'application/json','X-DIV':'1'},body:'{"action":"check"}'})
+    if (!res.ok) throw Error()
+    for (let i = 0; i < 60 && d.state.checked === before; i++) {
+      await new Promise(done => setTimeout(done,2500))
+      await load()
+    }
+    const s = d.state
+    if (s.checked === before) toast('Dit duurt langer dan anders. Kijk straks nog eens.',true)
+    else if (s.success !== d.runs[0].at) toast('Kijken bij DIV lukte niet. We proberen het vanzelf opnieuw.',true)
+    else toast(free().length ? 'Er is iets beschikbaar!' : 'Net gekeken: nog niets beschikbaar')
+  } catch { toast('Dat lukt nu niet. Probeer het straks nog eens.',true) }
+  asking = false
+  render()
+}
 
 // The times in focus now, the most useful first. The other kind stays in the calendar, faded.
 const shown = () => view === 'own' ? upcoming() : [...free().filter(fits),...free()]
@@ -112,7 +148,7 @@ function renderHeadline(slots, wanted) {
   const say = (type,text) => '<em class="say-'+type+'">'+text+'</em>', own = upcoming().length
   const some = n => n+(n === 1 ? ' afspraak ' : ' afspraken ')
   // Without a recent look at DIV, never say that nothing is free.
-  const text = s.blocked || seen && now()-seen > 7200 ? 'Kijken bij DIV lukt nu niet'
+  const text = s.blocked || seen && now()-seen > 86400/d.config.looks+3600 ? 'Kijken bij DIV lukt nu niet'
     : !seen ? 'Nog niet gekeken bij DIV'
     : view === 'own' ? (own ? some(own)+say('own','geboekt') : 'Nog niets geboekt')
     : w ? some(w)+say('fit',w === 1 ? 'past bij u' : 'passen bij u')
@@ -153,7 +189,7 @@ function renderCalendar(slots) {
     const lost = list.length ? 0 : (away[day] || []).length
     const seen = !slots.length && d.days[day] ? '<em class="seen" title="'+d.days[day]+' keer gekeken">'+d.days[day]+'</em>' : ''
     if (!list.length && !mine && !lost) {
-      html += '<span class="cell'+(day < start ? ' past' : day === start ? ' today' : '')+'">'+(+day.slice(8))+seen+'</span>'
+      html += '<span class="cell'+(day < start ? ' past' : day === start ? ' today' : '')+(seen && ' looked')+'">'+(+day.slice(8))+seen+'</span>'
       continue
     }
     // A block for each kind, with how many there are: one day can hold all three.
@@ -176,7 +212,11 @@ function renderDay(slots) {
   const card = $('#day')
   // Nothing in this month: a low card that leads back to the first day that has something.
   const jump = !chosen && first() && '<button class="jump" data-first>Naar de eerste '+(view === 'own' ? 'geboekte' : 'beschikbare')+' dag</button>'
-  const none = view === 'own' ? 'Niets geboekt' : d.due ? 'Volgende controle '+when(d.due) : d.state.success ? 'Niets beschikbaar' : ''
+  // Nothing open: when is the next look, and how often was looked since there was something.
+  const none = view === 'own' ? '<p>Niets geboekt</p>'
+    : (d.due ? '<p>Volgende controle '+when(d.due)+'</p>' : '')
+    +(d.idle ? '<p>'+seen(d.idle+' keer gekeken')+(d.periods.length ? ' sinds vorige afspraak' : '')+'</p>' : '')
+    +(lookButton() || !d.due && !d.idle && d.state.success && '<p>Niets beschikbaar</p>' || '')
   card.className = chosen ? '' : jump ? 'empty low' : 'empty'
   card.hidden = !chosen && !jump && !none
   if (chosen) {
@@ -184,7 +224,7 @@ function renderDay(slots) {
     const open = here(view === 'own' ? upcoming() : slots), lost = open.length ? [] : here(taken())
     put('#day','<h2>'+long(chosen)+'</h2><ul>'+open.map(s => view === 'own' ? row(s,'own','geboekt') : fits(s) ? row(s,'fit','past bij u') : row(s,'other','past niet')).join('')
       +lost.map(s => row(s,'gone','al weg')).join('')+'</ul>'+(lost.length ? '<p>'+(lost.length === 1 ? 'Deze was beschikbaar, maar is nu weg.' : 'Deze waren beschikbaar, maar zijn nu weg.')+'</p>' : ''))
-  } else put('#day',jump || '<p>'+none+'</p>')
+  } else put('#day',jump || none)
   point()
 }
 // The arrow of the card points at the chosen day: up on a phone, to its row on a wide screen.
@@ -246,6 +286,11 @@ function drawWindow(from,to) {
 function renderChecks() {
   const last = d.state.success, tried = d.runs.filter(r => r.status !== 'bezig'), good = tried.filter(r => r.status === 'ok').length
   $('#count').textContent = d.count
+  const steps = d.limits.looks, looks = d.config.looks
+  $('#looks').textContent = looks
+  $('[data-looks="-1"]').disabled = looks <= steps[0]
+  $('[data-looks="1"]').disabled = looks >= steps.at(-1)
+  put('#look',lookButton())
   $('#success').textContent = tried.length ? Math.round(good/tried.length*100)+'%' : '—'
   const active = last && d.due, part = active ? Math.min(.96,Math.max(.04,(now()-last)/(d.due-last))) : 0
   const spot = (f,r) => (120-r*Math.cos(Math.PI*f)).toFixed(1)+' '+(116-r*Math.sin(Math.PI*f)).toFixed(1)
@@ -279,6 +324,10 @@ function renderRecords() {
 }
 
 document.onclick = async e => {
+  if (d && view === 'free' && e.target.closest('.seen,.looked') || e.target.closest('.say-seen')) {
+    e.preventDefault()
+    return toChecks()
+  }
   const b = e.target.closest('button')
   if (!b || !d && b.id !== 'logout') return
   const x = b.dataset, a = d?.config.alerts || {}
@@ -294,7 +343,9 @@ document.onclick = async e => {
     if (next !== view) show(next)
   }
   // A faded day belongs to the other side, so the switch moves along.
-  if (x.day) b.matches('.dim') ? show(view === 'own' ? 'free' : 'own',x.day) : show(view,x.day)
+  // With nothing open, the same day again closes it.
+  if (x.day) b.matches('.dim') ? show(view === 'own' ? 'free' : 'own',x.day) : show(view,x.day === chosen && !first() ? null : x.day)
+  if (x.look !== undefined) ask()
   if (b.id === 'alerts') { help = a.on ? '' : 'alerts'; change(c => ({action:'alerts',on:!c.alerts?.on})) }
   if (b.id === 'auto') { help = d.config.auto ? '' : 'auto'; change(c => ({action:'auto',on:!c.auto})) }
   if (x.trial !== undefined) change(() => ({action:'alerts',on:true}),'Het proefbericht komt eraan')
@@ -308,6 +359,7 @@ document.onclick = async e => {
     settings(() => ({[kind]:next,[other]:rest}))
   }
   for (const k of ['daily','weekly']) if (x[k]) settings(c => ({[k]:Math.min(d.limits[k],Math.max(1,c[k]+ +x[k]))}))
+  if (x.looks) settings(c => { const steps = d.limits.looks; return {looks:steps[Math.min(steps.length-1,Math.max(0,steps.indexOf(c.looks)+ +x.looks))]} })
   if (x.by) { by = x.by; renderMoments() }
 }
 // Keep ten minutes between the handles, and the wanted pair between them.
