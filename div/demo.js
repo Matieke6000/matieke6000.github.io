@@ -1,6 +1,6 @@
 // Stand-in for the server, so the real dashboard can be tried on a static page.
 // The times are invented. Changes stay in this browser and nothing is booked.
-// Only the trial message is real: it goes to ntfy when one asks for it, under a name made up for this browser.
+// Only the messages to test with are real: they go to ntfy when one asks for them, under a name made up for this browser.
 (() => {
 const KEY = 'div-demo-3', ZONE = 'Europe/Brussels', HOUR = 3600, HOURS = 480
 const AGENDA = 'https://agenda.appoint.be/e/aHN0UVJrME14VXRZZjhHUXhFQzBIUWEvRkQyNEtvQ0dxbEgzdW84TkNqK2RtdmhXa2tPd0g4bTZIcWlvUDR6VzRIdHg2anZiY1JBK2xaRTNVZTlGY2tWWWZUZWtiR0RY'
@@ -31,7 +31,7 @@ const full = ['?onbeschikbaar','?volboekt'].includes(location.search)
 // build.sh makes the calendar files for these days.
 const booked = now => [plus(monday(now),-7)+'T15:00',plus(monday(now),-7)+'T15:10',plus(monday(now),3)+'T15:30']
 // What one books here is forgotten when the page is loaded again, so it can be tried again.
-const mine = []
+const mine = [], passwords = []
 const made = now => Date.parse(slot(plus(local(now).slice(0,10),-6),'14:20'))/1000
 const settings = () => {
   const orders = [{at:made(Date.now()/1000), slots:booked()}, ...mine]
@@ -137,7 +137,7 @@ function info(now=Date.now()/1000) {
   const past = summary(rows,config.orders.at(-1).at)
   const last = rows.at(-1), look = now < asked+WAIT ? 'busy' : now < asked+HOUR ? 'wait' : 'ready'
   return {state:{...last, checked:last.at, success:last.at, asked}, look, config, form:null, url:AGENDA, choices:select(last.observed,config,now),
-    due:Math.ceil((Math.max(now+1,last.at+24/config.looks*HOUR-1800)-1020)/HOUR)*HOUR+1020, booking:true, limits:LIMITS, ...past}
+    due:Math.ceil((Math.max(now+1,last.at+24/config.looks*HOUR-1800)-1020)/HOUR)*HOUR+1020, booking:true, passwords, limits:LIMITS, ...past}
 }
 
 function valid(c) {
@@ -158,11 +158,20 @@ function save(data) {
     mine.push({at:Math.floor(Date.now()/1000), slots:data.slots.map(s => s.slice(0,16))})
     return 200
   }
+  if (data.action === 'password') {
+    // Only the name, until the page is loaded again: a demo has nothing to protect.
+    data.password ? passwords.push(data.name) : passwords.splice(passwords.indexOf(data.name),1)
+    return 200
+  }
   if (data.revision !== (c.revision || 0)) return 409
   if (data.action === 'settings') {
     for (const k of ['days','reserve','preferred','daily','weekly','looks','start','end']) c[k] = data[k]
     if (!valid(c)) return 400
-  } else if (data.action === 'alerts') c.alerts = {on:data.on, topic:/^div-demo-/.test(c.alerts?.topic) ? c.alerts.topic : 'div-demo-'+[...crypto.getRandomValues(new Uint8Array(6))].map(n => n.toString(16).padStart(2,'0')).join('')}
+  } else if (['alerts','every'].includes(data.action)) {
+    c.alerts = {on:!!c.alerts?.on, topic:/^div-demo-/.test(c.alerts?.topic) ? c.alerts.topic : 'div-demo-'+[...crypto.getRandomValues(new Uint8Array(6))].map(n => n.toString(16).padStart(2,'0')).join('')}
+    if (data.action === 'every') c.every = data.on
+    else c.alerts.on = data.on
+  }
   else if (data.action === 'auto') c.auto = data.on
   else return 400
   c.revision = data.revision+1
@@ -174,7 +183,9 @@ window.fetch = async (url, options={}) => {
   const answer = (body, status=200) => new Response(JSON.stringify(body), {status, headers:{'Content-Type':'application/json'}})
   if (options.method !== 'POST') return answer(info())
   const data = JSON.parse(options.body), status = save(data)
-  if (data.trial && status === 200 && !(await send('https://ntfy.sh/'+settings().alerts.topic,{method:'POST',body:'DIV Alken (demo): de berichten werken.'})).ok) throw Error()
+  // A message after every look, and one right away when that is switched on.
+  const text = status !== 200 ? '' : data.trial || data.action === 'every' && data.on ? 'de berichten werken.' : data.action === 'check' && settings().every ? 'net gekeken.' : ''
+  if (text && !(await send('https://ntfy.sh/'+settings().alerts.topic,{method:'POST',body:'DIV Alken (demo): '+text})).ok) throw Error()
   return answer(status === 200 && options.body.includes('"book"') ? {note:'Geboekt (demo, niet echt)'} : {}, status)
 }
 // The same file as agenda.calendar(). The ready made files only know the first bookings.

@@ -43,6 +43,12 @@ header{height:var(--bar);display:flex;align-items:center;gap:4px}
 header strong{font-size:19px;margin-right:auto;white-space:nowrap}
 header b{background:var(--ink);color:#fff;border-radius:7px;padding:3px 8px;margin-right:4px;font-weight:600;font-size:15px}
 footer{color:var(--mute);font-size:14px;padding:28px 0 36px}
+#dev{color:inherit;font-size:14px;padding:12px 0;margin:-12px 0;text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(0,0,0,.2)}#dev:hover{color:var(--ink)}
+#options{overflow:hidden;max-width:420px;margin-top:18px;padding:16px;border-radius:18px;background:var(--glass);color:var(--ink);scroll-margin:16px}#options h2{font-size:16px;margin:16px 0 6px}
+#every{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;text-align:left}#every span{flex:1}#every i{flex:none;width:36px;height:22px;border-radius:11px;background:#a4afce;position:relative;transition:background .2s}
+#every i::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .2s}#every[aria-checked=true] i{background:var(--blue)}#every[aria-checked=true] i::after{transform:translateX(14px)}
+#passwords{list-style:none;padding:0}#passwords li{display:flex;align-items:center}#passwords span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#extra{display:grid;gap:8px}#extra input{min-width:0;margin:0;min-height:44px;padding:0 12px;border:1px solid rgba(0,0,0,.14);border-radius:9px;background:#fff;font:inherit;font-size:16px}#extra button,#follow button{min-height:44px;border-radius:9px;background:var(--cool);color:#fff;font-weight:600}
 .quiet{display:inline-flex;align-items:center;min-height:44px;padding:0 8px;border-radius:9px;color:var(--mute);font-weight:500;font-size:15px;text-decoration:none;white-space:nowrap}
 .quiet:hover{background:rgba(255,255,255,.7);color:var(--ink)}
 
@@ -123,7 +129,7 @@ body:not(.none) .legend .seen,.none .legend :is(.fit,.other){display:none}
 .switches i::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .2s}
 .switches [aria-checked=true] i{background:var(--blue)}.switches [aria-checked=true] i::after{transform:translateX(18px)}
 #help{padding:16px;background:#fff}#help>*+*{margin-top:12px}#help ol{padding-left:22px}#help li+li{margin-top:12px}#help li::marker{font-weight:600}
-#help a{color:var(--cool);font-weight:600}.secret{display:flex;gap:8px;margin-top:8px}.secret code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.secret button{flex:none;padding:0 16px;border-radius:9px;background:var(--cool);color:#fff;font-weight:600}
+#help a{color:var(--cool);font-weight:600}.secret{display:flex;gap:8px;margin-top:8px}.secret code{flex:1;align-content:center;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.secret button{flex:none;padding:0 16px;border-radius:9px;background:var(--cool);color:#fff;font-weight:600}
 code{display:block;padding:9px 12px;background:var(--well);border-radius:9px;font-size:15px;user-select:all;overflow-wrap:anywhere}
 form button,[data-trial]{min-height:48px;padding:0 20px;border-radius:12px;background:var(--ink);color:#fff;font-weight:600}
 form button:hover,[data-trial]:hover{background:#26356a}

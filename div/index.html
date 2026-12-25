@@ -12,12 +12,12 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg?v=b4b72fb2c7">
 <link rel="apple-touch-icon" href="icon-180.png?v=565f944518">
 <link rel="manifest" href="app.webmanifest">
-<link rel="stylesheet" href="style.css?v=4595ac6a9e">
-<script defer src="demo.js?v=2b8fb69df1"></script>
-<script defer src="app.js?v=4ec863301a"></script>
+<link rel="stylesheet" href="style.css?v=69844c277e">
+<script defer src="demo.js?v=b64ea6eb6d"></script>
+<script defer src="app.js?v=7ea1bf6d80"></script>
 </head>
 <body>
-<header><strong><b>DIV</b> demo</strong><a id="site" class="quiet" target="_blank" rel="noopener noreferrer">DIV-website ↗</a></header>
+<header><strong><b>DIV</b> demo</strong><a id="site" class="quiet" target="_blank" rel="noopener noreferrer">DIV-website ↗</a><a class="quiet" href="https://13-63-50-4.sslip.io/div/">Inloggen</a></header>
 <main>
 <section class="hero" aria-labelledby="headline">
   <div class="title"><h1 id="headline" aria-live="polite">Even laden…</h1><a id="add" class="add" hidden><small aria-hidden="true">Voeg toe aan kalender<svg viewBox="0 0 26 26"><path d="M2 21C13 23 20 17 19 5M13 10l6-6 5 7"/></svg></small></a><button id="book" class="add" hidden><small aria-hidden="true"><span></span><svg viewBox="0 0 26 26"><path d="M2 21C13 23 20 17 19 5M13 10l6-6 5 7"/></svg></small></button></div>
@@ -82,7 +82,14 @@
   </article>
 </section>
 </main>
-<footer>Privéhulpmiddel, geen website van de overheid.</footer>
+<footer>Privéhulpmiddel, geen website van de overheid. <button id="dev" aria-expanded="false" aria-controls="options">Ontwikkelaarsopties</button>
+<section id="options" aria-label="Ontwikkelaarsopties" hidden>
+  <button id="every" role="switch" aria-checked="false"><span>Bericht na elke controle</span><i></i></button>
+  <div id="follow"></div>
+  <h2>Extra wachtwoorden</h2>
+  <ul id="passwords"></ul>
+  <form id="extra"><input name="name" required maxlength="30" placeholder="Voor wie?" aria-label="Voor wie?" autocomplete="off"><input name="password" required minlength="12" maxlength="200" placeholder="Wachtwoord, minstens 12 tekens" aria-label="Wachtwoord, minstens 12 tekens" autocomplete="off" autocapitalize="none" spellcheck="false"><button>Voeg toe</button></form>
+</section></footer>
 <div id="toast" role="status"></div>
 </body>
 </html>

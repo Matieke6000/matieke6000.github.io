@@ -79,7 +79,7 @@ function change(make, done='Opgeslagen') {
     try {
       const res = await fetch('api',{method:'POST',headers:{'Content-Type':'application/json','X-DIV':'1'},body:JSON.stringify({...make(d.config),revision:d.config.revision || 0})})
       if (res.ok) toast(done)
-      else toast(res.status === 409 ? 'Er was net iets veranderd. Probeer het nog eens.' : 'Dat kan niet. Kijk de dagen en uren na.', true)
+      else toast(res.status === 409 ? 'Er was net iets veranderd. Probeer het nog eens.' : 'Dat kan niet. Kijk na wat u invulde.', true)
       await load()
     } catch { toast('Geen verbinding. Er is niets opgeslagen.', true) }
   })
@@ -168,6 +168,7 @@ function render() {
   renderMoments()
   renderLog()
   renderRecords()
+  renderOptions()
 }
 
 function renderHeadline(slots, wanted) {
@@ -335,7 +336,7 @@ function renderSwitches() {
       +'<li>Kopieer uw geheime naam.<div class="secret"><code>'+esc(a.topic)+'</code><button data-copy="'+esc(a.topic)+'">Kopieer</button></div></li>'
       +'<li>Tik in ntfy op <strong>+</strong>, plak de naam en tik op <strong>Subscribe</strong>. Laat “Use another server” uit.</li>'
       +'<li>Kom terug en test het.</li></ol><button data-trial>Stuur een proefbericht</button> ',
-    auto:d.config.auto && '<p>Automatisch boeken werkt nog niet. '+(!d.form ? 'Zodra er iets beschikbaar is, openen we één keer het formulier van DIV om te zien wat het vraagt. Er wordt niets verstuurd.' : d.form.captcha ? 'DIV controleert of een mens het formulier invult.' : 'Het formulier van DIV is al bekeken.')+'</p>',
+    auto:d.config.auto && '<p>Automatisch boeken werkt nog niet. '+(!d.form ? 'Zodra er iets beschikbaar is, bewaren we één keer de boekingspagina van DIV. Er wordt niets verstuurd.' : d.form.captcha ? 'DIV controleert of een mens het formulier invult.' : 'De boekingspagina van DIV is al bewaard.')+'</p>',
   }[help]
   $('#help').hidden = !text
   put('#help',text ? text+'<button class="quiet" data-close>Sluiten</button>' : '')
@@ -461,6 +462,22 @@ function renderRecords() {
     +(d.form ? '<li>Formulier van DIV: '+d.form.fields.map(f => esc(f.label || f.type)+(f.required ? ' (verplicht)' : '')).join(', ')+'</li>' : ''))
 }
 
+// Behind the grey words at the very bottom.
+function renderOptions() {
+  const on = !!d.config.every, topic = esc(d.config.alerts?.topic)
+  $('#every').setAttribute('aria-checked',on)
+  put('#follow',on ? '<p>Volg deze naam in de app ntfy:</p><div class="secret"><code>'+topic+'</code><button data-copy="'+topic+'">Kopieer</button></div>' : '')
+  put('#passwords',d.passwords.map(n => '<li><span>'+esc(n)+'</span><button class="quiet" data-forget="'+esc(n)+'">Verwijder</button></li>').join(''))
+}
+$('#extra').onsubmit = e => {
+  e.preventDefault()
+  const form = e.target, name = form.elements.name.value.trim(), password = form.elements.password.value
+  if (!name) return
+  if (d.passwords.includes(name)) return toast('Die naam bestaat al.',true)
+  change(() => ({action:'password',name,password}),'Wachtwoord toegevoegd')
+  form.reset()
+}
+
 document.onclick = async e => {
   if (e.target.closest('.say-seen')) {
     e.preventDefault()
@@ -507,6 +524,17 @@ document.onclick = async e => {
   if (x.whole !== undefined) { whole = true; renderLog() }
   if (b.id === 'alerts') { help = a.on ? '' : 'alerts'; change(c => ({action:'alerts',on:!c.alerts?.on})) }
   if (b.id === 'auto') { help = d.config.auto ? '' : 'auto'; change(c => ({action:'auto',on:!c.auto})) }
+  if (b.id === 'dev') {
+    const box = $('#options'), open = box.hidden
+    box.hidden = !open
+    b.setAttribute('aria-expanded',open)
+    if (open) {
+      move(box,{height:['0px',box.offsetHeight+'px'],opacity:[0,1]},{duration:300})
+      box.scrollIntoView({block:'nearest'})
+    }
+  }
+  if (b.id === 'every') change(c => ({action:'every',on:!c.every}),d.config.every ? 'Opgeslagen' : 'Er komt nu een proefbericht')
+  if (x.forget) change(() => ({action:'password',name:x.forget}),'Wachtwoord verwijderd')
   if (x.copy) navigator.clipboard.writeText(x.copy).then(() => toast('Gekopieerd'),() => toast('Houd uw vinger op de naam om ze te kopiëren.',true))
   if (x.trial !== undefined) change(() => ({action:'alerts',on:true,trial:true}),'Het proefbericht komt eraan')
   if (x.close !== undefined) { help = ''; renderSwitches() }
