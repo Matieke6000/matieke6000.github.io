@@ -6,29 +6,28 @@
 <meta name="theme-color" content="#fff0dd">
 <meta name="robots" content="noindex,nofollow">
 <title>DIV Alken</title>
-<link rel="stylesheet" href="style.css?v=35afe57b28">
-<script defer src="demo.js?v=1cfba52346"></script>
-<script defer src="app.js?v=557768d33a"></script>
+<link rel="stylesheet" href="style.css?v=34e611169d">
+<script defer src="demo.js?v=390c262bc0"></script>
+<script defer src="app.js?v=3119f25a2c"></script>
 </head>
 <body>
 <header><strong><b>DIV</b> demo</strong><a id="site" class="quiet" target="_blank" rel="noopener noreferrer">DIV-website ↗</a></header>
 <main>
 <section class="hero" aria-labelledby="headline">
-  <h1 id="headline" aria-live="polite">Even laden…</h1>
+  <div class="title"><h1 id="headline" aria-live="polite">Even laden…</h1></div>
   <div class="stage">
     <ul class="legend">
       <li class="own">Geboekt</li>
       <li class="fit">Past bij u</li>
       <li class="other">Past niet</li>
+      <li class="seen">Gekeken</li>
     </ul>
     <div class="board">
       <div id="months" role="group" aria-label="Maand"></div>
       <div id="calendar"></div>
     </div>
-    <div class="view" role="group" aria-label="Wat toont de kalender?">
-      <button data-view="free" aria-pressed="true">Beschikbaar</button><button data-view="own" aria-pressed="false">Geboekt</button>
-    </div>
-    <div id="day" aria-live="polite" hidden></div>
+    <div id="day" aria-live="polite"></div>
+    <button id="view" role="switch" aria-checked="false" aria-label="Geboekte afspraken tonen"><span data-view="free">Beschikbaar</span><i></i><span data-view="own">Geboekt</span></button>
   </div>
   <div class="switches">
     <button id="alerts" role="switch" aria-checked="false"><span>Bericht op uw telefoon</span><i></i></button>
@@ -58,6 +57,7 @@
       <button data-by="part" aria-pressed="true">Deel van de dag</button><button data-by="weekday" aria-pressed="false">Dag van de week</button>
     </div>
     <div id="bars"></div>
+    <div class="line"><span>Meestal weer weg na</span><output id="gone">—</output></div>
   </article>
 
   <article>

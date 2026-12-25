@@ -1,11 +1,13 @@
 @font-face{font-family:Onest;src:url(onest.woff2) format("woff2");font-weight:100 900;font-display:swap}
 :root{--ink:#17213f;--mute:#4b5779;--line:rgba(50,50,90,.13);--glass:rgba(255,255,255,.72);--well:rgba(70,70,110,.08);--blue:#3f74e8;--cool:#2a5bd0;--slow:.7s cubic-bezier(.4,0,.2,1)}
 /* The only colours with a meaning: booked, free and wanted, free. */
-.own{--c:#1d7d4c;--t:#fff}.fit{--c:#f5912f;--t:#241500}.other{--c:#ffd84d;--t:#241500}
+.own{--c:#1d7d4c;--t:#fff}.fit{--c:#f5912f;--t:#241500}.other{--c:#ffd84d;--t:#241500}.seen{--c:#2a5bd0;--t:#fff}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html{scroll-behavior:smooth}
-body{margin:0;overflow-x:clip;color:var(--ink);font:400 17px/1.45 Onest,system-ui,sans-serif;font-variant-numeric:tabular-nums;-webkit-text-size-adjust:100%;min-height:100svh}
+body{margin:0;overflow-x:clip;color:var(--ink);font:400 17px/1.45 Onest,system-ui,sans-serif;font-variant-numeric:tabular-nums;-webkit-text-size-adjust:100%;min-height:100svh;background-color:#fffaf0;transition:background-color var(--slow)}
+/* The page itself has the colour the gradients end in, also behind the bars of a phone. */
+body.none{background-color:#fff5f3}body.booked{background-color:#f4fcf6}
 /* Orange and yellow for available times, red when there are none; green fades in over it for the booked ones. */
 body::before,main::before,body::after{content:"";position:fixed;z-index:-1;inset:0;
   background:radial-gradient(75vw 620px at 6% 8%,rgba(255,170,84,.34),transparent 72%),radial-gradient(70vw 620px at 96% 26%,rgba(255,220,92,.34),transparent 72%),linear-gradient(#fff0dd,#fffaf0 75%)}
@@ -14,7 +16,11 @@ main::before{background:radial-gradient(75vw 620px at 6% 8%,rgba(240,84,72,.36),
 body::after{background:radial-gradient(75vw 620px at 6% 8%,rgba(92,200,142,.34),transparent 72%),radial-gradient(70vw 620px at 96% 26%,rgba(170,226,150,.34),transparent 72%),linear-gradient(#e0f6e8,#f4fcf6 75%);opacity:0;transition:opacity var(--slow)}
 .booked::after{opacity:1}
 h1,h2,p,ul,ol{margin:0;padding:0}ul{list-style:none}
-h1{font-size:clamp(33px,4.6vw,56px);font-weight:500;letter-spacing:-.035em;line-height:1.05;text-align:center;text-wrap:balance;display:grid;place-items:center;min-height:2.1em}
+h1{font-size:clamp(33px,4.6vw,56px);font-weight:500;letter-spacing:-.035em;line-height:1.05;text-align:center;text-wrap:balance}h1 span{display:block}
+/* The same hues as the blocks, dark enough to read as text. */
+h1 em{font-style:normal}.say-own{color:#1d7d4c}.say-fit{color:#d2600a}.say-other{color:#947000}.say-none{color:#c93028}
+/* Room for two lines, so nothing below moves when the title changes. */
+.title{display:flex;flex-direction:column;justify-content:center;min-height:78px}
 h2{font-size:19px;font-weight:600;letter-spacing:-.01em}
 strong{font-weight:600}
 button,a,input,select{font:inherit;color:inherit}
@@ -39,29 +45,40 @@ footer{color:var(--mute);font-size:14px;padding:28px 0 36px}
 #months button[aria-pressed=true]{background:var(--well);color:var(--ink);font-weight:600}
 #calendar{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
 .head{text-align:center;color:var(--mute);font-size:14px;padding:4px 0}
-.cell{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;height:clamp(50px,6.2svh,56px);padding:0 4px;border-radius:10px;background:rgba(255,255,255,.4);color:var(--mute);line-height:1.2}
-.past{background:none;color:#8a8d9e}.today{color:var(--ink);font-weight:700}
+.cell{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;height:clamp(50px,6.2svh,56px);padding:0 2px;border-radius:10px;background:rgba(255,255,255,.4);color:var(--mute);line-height:1.2}
+.past{color:#7d8095}.today{color:var(--ink);font-weight:700}
 .busy{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 5px 16px rgba(70,60,60,.13);transition:background-color var(--slow),box-shadow .2s,color var(--slow)}
 .busy[aria-pressed=true]{box-shadow:0 0 0 2.5px var(--ink)}
-.busy:disabled{opacity:1;background:rgba(255,255,255,.4);color:var(--mute);font-weight:400;box-shadow:none}
-.busy b{font-weight:inherit;transition:transform var(--slow)}.busy:disabled b{transform:translateY(11px)}
+.busy.dim{background:rgba(255,255,255,.4);color:var(--mute);font-weight:400;box-shadow:none}
+.busy b{font-weight:inherit}
+/* How often was looked on that day, like the counter on an app. */
+em.seen{min-width:21px;padding:0 5px;border-radius:11px;background:var(--c);color:var(--t);font-size:12px;font-style:normal;font-weight:600;line-height:21px;text-align:center;letter-spacing:0}
+.cell em{position:absolute;z-index:1;top:-6px;right:-3px;box-shadow:0 2px 6px rgba(42,91,208,.35)}#months em{display:inline-block;margin-left:7px;vertical-align:1px}
 .blocks{display:flex;justify-content:center;width:100%}
-.blocks i{flex:1 1 0;max-width:34px;margin:0 1px;border-radius:5px;background:var(--c);color:var(--t);font-size:13px;font-style:normal;font-weight:600;line-height:19px;text-align:center;overflow:hidden;transition:flex-grow var(--slow),opacity var(--slow),max-width var(--slow),margin var(--slow)}
-.booked .blocks i:not(.own){flex-grow:.001;max-width:0;margin:0;opacity:0}
-/* The big switch between free and booked; its thumb slides and changes colour with the page. */
-.view{position:relative;display:grid;grid-template-columns:1fr 1fr;padding:5px;border-radius:19px;background:var(--glass);border:1px solid rgba(255,255,255,.95);box-shadow:0 14px 40px rgba(70,60,60,.1);overflow:hidden}
-.view::before,.view::after{content:"";position:absolute;top:5px;bottom:5px;left:5px;width:calc(50% - 5px);border-radius:14px;background:linear-gradient(100deg,#f5912f,#ffc94a);transition:transform var(--slow),opacity var(--slow)}
-.view::after{background:linear-gradient(100deg,#2a9a61,#1d7d4c);opacity:0}
-.none .view::before{background:linear-gradient(100deg,#c93028,#dd4a3e)}
-.booked .view::before,.booked .view::after{transform:translateX(100%)}.booked .view::after{opacity:1}
-.view button{position:relative;z-index:1;min-height:54px;border-radius:14px;font-size:19px;font-weight:600;color:var(--mute);transition:color var(--slow)}
-.view [data-view=free][aria-pressed=true]{color:#241500}.view [data-view=own][aria-pressed=true],.none .view [data-view=free][aria-pressed=true]{color:#fff}
+.blocks i{flex:1 1 0;max-width:34px;margin:0 1px;border-radius:5px;background:var(--c);color:var(--t);font-size:13px;font-style:normal;font-weight:600;line-height:19px;text-align:center;overflow:hidden}
+/* What does not belong to this side of the switch stays visible, but faded. */
+.blocks i,#months i,.legend li{transition:opacity var(--slow)}
+body:not(.booked) :is(.blocks i,#months i).own,.booked :is(.blocks i,#months i):not(.own){opacity:.2}
+body:not(.booked) .legend .own,.booked .legend li:not(.own,.seen){opacity:.3}
+.legend .seen::before{border-radius:50%}
+/* The same switch as the small ones, only very big; its colour moves along with the page. */
+#view{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;width:100%;padding:4px 0;font-size:18px;font-weight:600}
+#view span{color:var(--mute);opacity:.55;transition:color var(--slow),opacity var(--slow)}#view span:first-child{text-align:right}#view span:last-child{text-align:left}
+#view[aria-checked=false] span:first-child,#view[aria-checked=true] span:last-child{color:var(--ink);opacity:1}
+#view i{--w:120px;--k:56px;position:relative;width:var(--w);height:calc(var(--k) + 10px);border-radius:99px;overflow:hidden;background:linear-gradient(100deg,#f5912f,#ffc94a);box-shadow:0 10px 26px rgba(70,60,60,.2)}
+.none #view i{background:linear-gradient(100deg,#c93028,#e25a4c)}
+#view i::before{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(100deg,#2a9a61,#1d7d4c);opacity:0;transition:opacity var(--slow)}
+#view i::after{content:"";position:absolute;left:5px;top:5px;width:var(--k);height:var(--k);border-radius:50%;background:#fff;box-shadow:0 3px 10px rgba(60,40,20,.28);transition:transform var(--slow)}
+#view[aria-checked=true] i::before{opacity:1}#view[aria-checked=true] i::after{transform:translateX(calc(var(--w) - var(--k) - 10px))}
 .legend{display:flex;justify-content:center;flex-wrap:wrap;gap:4px 16px;font-size:15px}
-.legend li{transition:opacity var(--slow)}.booked .legend li:not(.own){opacity:.25}
+
 .legend li,#day li{display:flex;align-items:center;gap:8px;white-space:nowrap}
 .legend li::before,#day li::before,#months i{content:"";flex:none;width:14px;height:14px;border-radius:5px;background:var(--c);box-shadow:inset 0 0 0 1px rgba(60,40,0,.16)}
-#months i{display:inline-block;width:9px;height:9px;margin-left:3px;border-radius:50%;vertical-align:1px;transition:opacity var(--slow)}#months i:first-child{margin-left:7px}.booked #months i:not(.own){opacity:0}
-#day{padding:14px 16px}#day h2::first-letter{text-transform:uppercase}
+#months i{display:inline-block;width:9px;height:9px;margin-left:3px;border-radius:50%;vertical-align:1px}#months i:first-child{margin-left:7px}
+#day{position:relative;min-height:136px;padding:14px 16px;background:#fff}
+#day::before{content:"";position:absolute;top:-8px;left:calc(12px + (100% - 24px)*(var(--day,1) - .5)/7 - 9px);width:18px;height:18px;border-radius:4px 0 0;background:#fff;transform:rotate(45deg);transition:left .35s cubic-bezier(.4,0,.2,1)}
+#day.empty{display:grid;place-items:center;background:var(--glass);color:var(--mute)}#day.empty::before{display:none}
+#day h2::first-letter{text-transform:uppercase}
 #day ul{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:8px}
 #day strong{font-size:21px;font-weight:500;letter-spacing:-.02em}#day span{display:none}
 .switches{display:grid;gap:8px}
@@ -69,7 +86,7 @@ footer{color:var(--mute);font-size:14px;padding:28px 0 36px}
 .switches span{flex:1}.switches span{line-height:1.25}.switches small{display:block;font-size:14px;font-weight:400;color:var(--mute)}
 .switches i{flex:none;width:44px;height:26px;border-radius:13px;background:#a4afce;position:relative;transition:background .2s}
 .switches i::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .2s}
-[aria-checked=true] i{background:var(--blue)}[aria-checked=true] i::after{transform:translateX(18px)}
+.switches [aria-checked=true] i{background:var(--blue)}.switches [aria-checked=true] i::after{transform:translateX(18px)}
 #help{padding:16px;background:#fff}#help>*+*{margin-top:12px}#help ol{padding-left:20px}#help li+li{margin-top:6px}
 code{display:block;margin-top:6px;padding:9px 12px;background:var(--well);border-radius:9px;font-size:15px;user-select:all;overflow-wrap:anywhere}
 form button,[data-trial]{min-height:48px;padding:0 20px;border-radius:12px;background:var(--ink);color:#fff;font-weight:600}
@@ -121,14 +138,15 @@ th,td{padding:10px 16px 10px 0;border-bottom:1px solid var(--line);vertical-alig
 form label{display:block;font-size:15px;color:var(--mute)}form input{display:block;width:100%;min-width:0;margin:6px 0 12px;color:var(--ink)}
 [role=alert]:not(:empty){background:#fff3da;color:#6d4700;border-radius:10px;padding:12px 14px;margin-bottom:14px}
 
-@media(max-width:380px){header .quiet{padding:0 5px;font-size:14px}.legend{font-size:14px;column-gap:10px}}
+@media(max-width:430px){.legend{font-size:14px;gap:4px 11px}.legend li{gap:6px}}
+@media(max-width:380px){header .quiet{padding:0 5px;font-size:14px}#view{grid-template-columns:auto auto auto;justify-content:center;gap:8px;font-size:16px}#view i{--w:96px;--k:44px}.legend{font-size:14px;column-gap:10px}}
 @media(min-width:700px){.switches{grid-template-columns:1fr 1fr}}
 @media(min-width:1000px){
   .hero{gap:22px;padding-top:14px}
   .stage{grid-template-columns:1fr minmax(0,680px) 1fr;gap:18px 34px;align-items:center}.board{padding:20px}
   .legend{display:grid;gap:14px;justify-self:end;font-size:17px}
-  .view{grid-area:2/2;width:min(440px,100%);justify-self:center}#day{grid-area:1/3}h1{min-height:0}
-  .cell{height:clamp(56px,8svh,84px);gap:6px;padding:0 7px}.blocks i{font-size:15px;line-height:23px;margin:0 1.5px}.busy:disabled b{transform:translateY(14px)}
+  #view{grid-area:2/2;font-size:22px;gap:18px}#view i{--w:148px;--k:68px}#day{grid-area:1/3;min-height:0}#day h2{font-size:18px}#day::before{display:none}#day.empty{text-align:center}.title{min-height:0}
+  .cell{height:clamp(56px,8svh,84px);gap:6px;padding:0 7px}.blocks i{font-size:15px;line-height:23px;margin:0 1.5px}em.seen{min-width:25px;font-size:14px;line-height:25px;border-radius:13px}.cell em{top:-7px;right:-4px}
   #day{width:100%;max-width:240px;padding:18px}#day ul{display:block;max-height:46svh;overflow-y:auto}#day li{min-height:48px}#day li+li{border-top:1px solid var(--line)}
   #day strong{font-size:24px}#day span{display:inline;margin-left:auto;color:var(--mute);font-size:15px}
   .switches,#help{width:min(680px,100%);margin:0 auto}

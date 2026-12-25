@@ -21,6 +21,7 @@ const hour = t => inZone(t,{hour:'2-digit',minute:'2-digit'})
 const dateOf = t => new Date(t*1000).toLocaleDateString('sv-SE',{timeZone:ZONE})
 const now = () => Date.now()/1000
 const today = () => dateOf(now())
+const when = t => (dateOf(t) === today() ? '' : inZone(t,{weekday:'long'})+' ')+'om '+hour(t)
 const table = (heads,rows,empty) => rows.length ? '<div class="scroll"><table><thead><tr>'+heads.map(h => '<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r => '<tr>'+r.map(v => '<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>' : '<p>'+empty+'</p>'
 
 let d, month, chosen, view = 'free', kind = 'days', by = 'part', help = '', queue = Promise.resolve(), hush
@@ -30,7 +31,6 @@ const booked = () => d.config.bookings || []
 const fits = s => d.choices.includes(s)
 const isBooked = s => booked().includes(s.slice(0,16))
 const upcoming = () => booked().filter(s => dayOf(s) >= today())
-const count = (n,one,more) => n+' '+(n === 1 ? one : more)
 // Replace a part only when it changed, and keep the keyboard focus on the same control.
 const drawn = {}
 function put(root, html) {
@@ -76,14 +76,14 @@ const settings = make => change(c => {
   return {action:'settings',days,reserve,start,end,preferred,daily,weekly,...make(c)}
 })
 
-// The times the calendar shows now, the most useful first.
-const shown = () => view === 'own' ? upcoming() : [...free().filter(fits),...free(),...upcoming()]
+// The times in focus now, the most useful first. The other kind stays in the calendar, faded.
+const shown = () => view === 'own' ? upcoming() : [...free().filter(fits),...free()]
 
 function render() {
   const slots = free(), wanted = slots.filter(fits)
   document.body.classList.toggle('booked',view === 'own')
   document.body.classList.toggle('none',!!d.state.success && !slots.length)
-  $$('[data-view]').forEach(e => e.setAttribute('aria-pressed',e.dataset.view === view))
+  $('#view').setAttribute('aria-checked',view === 'own')
   const all = shown().map(dayOf)
   if (!all.includes(chosen)) chosen = all[0]
   month ||= (chosen || today()).slice(0,7)
@@ -100,26 +100,34 @@ function render() {
 
 function renderHeadline(slots, wanted) {
   const s = d.state, seen = s.success, n = slots.length, w = wanted.length
+  // The telling words have the colour of their blocks in the calendar.
+  const say = (type,text) => '<em class="say-'+type+'">'+text+'</em>', own = upcoming().length
+  const some = n => n+(n === 1 ? ' afspraak ' : ' afspraken ')
   // Without a recent look at DIV, never say that nothing is free.
-  $('#headline').textContent = s.blocked || seen && now()-seen > 7200 ? 'Kijken bij DIV lukt nu niet'
+  const text = s.blocked || seen && now()-seen > 7200 ? 'Kijken bij DIV lukt nu niet'
     : !seen ? 'Nog niet gekeken bij DIV'
-    : view === 'own' ? (upcoming().length ? count(upcoming().length,'afspraak','afspraken')+' geboekt' : 'Nog niets geboekt')
-    : w ? count(w,'afspraak past','afspraken passen')+' bij u'
-    : n ? count(n,'afspraak','afspraken')+' beschikbaar'
-    : 'Geen afspraken beschikbaar'
+    : view === 'own' ? (own ? some(own)+say('own','geboekt') : 'Nog niets geboekt')
+    : w ? some(w)+say('fit',w === 1 ? 'past bij u' : 'passen bij u')
+    : n ? some(n)+say('other','beschikbaar')
+    : say('none','Geen afspraken beschikbaar')
+  // Safari on the iPhone cut off a title that grew to two lines; a new element is drawn whole.
+  put('#headline','<span>'+text+'</span>')
 }
 
 function renderCalendar(slots) {
   const start = today(), end = plus(start,HORIZON), dates = {}, own = {}
   for (const s of slots) (dates[dayOf(s)] ||= []).push(s)
   for (const s of booked()) (own[dayOf(s)] ||= []).push(s)
-  const months = new Set([month])
+  const months = new Set([month]), looked = m => Object.entries(d.days).reduce((n,[day,k]) => n+(day.startsWith(m) ? k : 0),0)
+  // Early in a month the looks of the last days are still worth a tab.
+  const before = plus(start,-7).slice(0,7)
+  if (looked(before)) months.add(before)
   for (let day = start; day <= end; day = plus(day,1)) months.add(day.slice(0,7))
   for (const day of [...Object.keys(dates),...Object.keys(own)]) if (day >= start) months.add(day.slice(0,7))
   put('#months',[...months].sort().map(m => {
     const open = slots.filter(s => s.startsWith(m))
     const types = [upcoming().some(s => s.startsWith(m)) && 'own',open.some(fits) && 'fit',!open.every(fits) && 'other'].filter(Boolean)
-    return '<button data-month="'+m+'" aria-pressed="'+(m === month)+'">'+words(m+'-01',{month:'long',year:year(m+'-01')})+types.map(t => '<i class="'+t+'"></i>').join('')+'</button>'
+    return '<button data-month="'+m+'" aria-pressed="'+(m === month)+'">'+words(m+'-01',{month:'long',year:year(m+'-01')})+types.map(t => '<i class="'+t+'"></i>').join('')+(looked(m) ? '<em class="seen" title="'+looked(m)+' keer gekeken">'+looked(m)+'</em>' : '')+'</button>'
   }).join(''))
   const tabs = $('#months'), tab = $('#months [aria-pressed=true]')
   tabs.scrollLeft = tab.offsetLeft-tabs.offsetLeft-(tabs.clientWidth-tab.offsetWidth)/2
@@ -128,27 +136,41 @@ function renderCalendar(slots) {
   for (let i=1; i<weekday(month+'-01'); i++) html += '<span></span>'
   for (let day = month+'-01'; day.startsWith(month); day = plus(day,1)) {
     const list = dates[day] || [], mine = (own[day] || []).length, good = list.filter(fits).length, rest = list.length-good
+    const seen = d.days[day] ? '<em class="seen" title="'+d.days[day]+' keer gekeken">'+d.days[day]+'</em>' : ''
     if (!list.length && !mine) {
-      html += '<span class="cell'+(day < start ? ' past' : day === start ? ' today' : '')+'">'+(+day.slice(8))+'</span>'
+      html += '<span class="cell'+(day < start ? ' past' : day === start ? ' today' : '')+'">'+(+day.slice(8))+seen+'</span>'
       continue
     }
     // A block for each kind, with how many there are: one day can hold all three.
     const block = (type,n) => n ? '<i class="'+type+'">'+n+'</i>' : ''
     const label = [mine && mine+' geboekt',good && good+(good === 1 ? ' past' : ' passen')+' bij u',rest && rest+(rest === 1 ? ' past' : ' passen')+' niet'].filter(Boolean).join(', ')
-    html += '<button class="cell busy'+(mine ? ' mine' : '')+'" data-day="'+day+'" aria-pressed="'+(day === chosen)+'" aria-label="'+long(day)+': '+label+'"><b>'+(+day.slice(8))+'</b>'
-      +'<span class="blocks">'+block('own',mine)+block('fit',good)+block('other',rest)+'</span></button>'
+    html += '<button class="cell busy" data-day="'+day+'" aria-pressed="'+(day === chosen)+'" aria-label="'+long(day)+': '+label+'"><b>'+(+day.slice(8))+'</b>'
+      +'<span class="blocks">'+block('own',mine)+block('fit',good)+block('other',rest)+'</span>'+seen+'</button>'
   }
   put('#calendar',html)
-  for (const b of $$('.busy')) b.disabled = view === 'own' && !b.matches('.mine')
+  const days = new Set(shown().map(dayOf))
+  for (const b of $$('.busy')) b.classList.toggle('dim',!days.has(b.dataset.day))
 }
 
 function renderDay(slots) {
-  $('#day').hidden = !chosen
-  if (!chosen) return
+  $('#day').classList.toggle('empty',!chosen)
+  const none = view === 'own' ? 'Niets geboekt' : d.due ? 'Volgende controle '+when(d.due) : d.state.success ? 'Niets beschikbaar' : ''
+  $('#day').hidden = !chosen && !none
+  if (!chosen) return put('#day','<p>'+none+'</p>')
+  // On a phone an arrow points at the chosen day in the calendar above.
+  $('#day').style.setProperty('--day',weekday(chosen))
   const row = (s,type,text) => '<li class="'+type+'"><strong>'+timeOf(s)+'</strong><span>'+text+'</span></li>'
-  put('#day','<h2>'+long(chosen)+'</h2><ul>'
-    +booked().filter(s => dayOf(s) === chosen).map(s => row(s,'own','geboekt')).join('')
-    +(view === 'own' ? [] : slots).filter(s => dayOf(s) === chosen).map(s => fits(s) ? row(s,'fit','past') : row(s,'other','past niet')).join('')+'</ul>')
+  const list = (view === 'own' ? upcoming() : slots).filter(s => dayOf(s) === chosen)
+  put('#day','<h2>'+long(chosen)+'</h2><ul>'+list.map(s => view === 'own' ? row(s,'own','geboekt') : fits(s) ? row(s,'fit','past') : row(s,'other','past niet')).join('')+'</ul>')
+}
+
+// Keep the same day when it has both kinds, else go to the first one in this month.
+function show(next, day=chosen) {
+  view = next
+  const days = shown().map(dayOf)
+  chosen = days.includes(day) ? day : days.find(x => x.startsWith(month)) || days[0]
+  month = (chosen || month).slice(0,7)
+  render()
 }
 
 function renderSwitches() {
@@ -211,6 +233,8 @@ function renderMoments() {
   const top = Math.max(1,...counts)
   $('#bars').className = by
   put('#bars',names.map(([name,note],i) => '<div><span class="column"><strong>'+counts[i]+'</strong><i data-h="'+Math.round(counts[i]/top*100)+'"></i></span><span>'+name+'</span>'+(note ? '<small>'+note+'</small>' : '')+'</div>').join(''))
+  const m = Math.round(d.median || 0)
+  $('#gone').textContent = !d.closed ? '—' : m < 60 ? 'minder dan 1 uur' : (m/60).toLocaleString('nl-BE',{maximumFractionDigits:1})+' uur'
 }
 
 function renderRecords() {
@@ -230,8 +254,13 @@ document.onclick = async e => {
     return location.reload()
   }
   if (x.month) { month = x.month; chosen = shown().map(dayOf).find(day => day.startsWith(month)) || chosen; renderCalendar(free()); renderDay(free()) }
-  if (x.view && x.view !== view) { view = x.view; chosen = shown().map(dayOf).find(day => day.startsWith(month)) || shown().map(dayOf)[0]; month = (chosen || month).slice(0,7); render() }
-  if (x.day) { chosen = x.day; renderCalendar(free()); renderDay(free()) }
+  if (b.id === 'view') {
+    // A name selects its own side; the switch itself changes sides.
+    const next = e.target.dataset.view || (view === 'own' ? 'free' : 'own')
+    if (next !== view) show(next)
+  }
+  // A faded day belongs to the other side, so the switch moves along.
+  if (x.day) b.matches('.dim') ? show(view === 'own' ? 'free' : 'own',x.day) : show(view,x.day)
   if (b.id === 'alerts') { help = a.on ? '' : 'alerts'; change(c => ({action:'alerts',on:!c.alerts?.on})) }
   if (b.id === 'auto') { help = d.config.auto ? '' : 'auto'; change(c => ({action:'auto',on:!c.auto})) }
   if (x.trial !== undefined) change(() => ({action:'alerts',on:true}),'Het proefbericht komt eraan')

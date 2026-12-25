@@ -1,7 +1,7 @@
 // Stand-in for the server, so the real dashboard can be tried on a static page.
 // The times are invented. Changes stay in this browser; nothing is sent or booked.
 (() => {
-const KEY = 'div-demo-3', ZONE = 'Europe/Brussels', HOUR = 3600, HOURS = 72
+const KEY = 'div-demo-3', ZONE = 'Europe/Brussels', HOUR = 3600, HOURS = 480
 const AGENDA = 'https://agenda.appoint.be/e/aHN0UVJrME14VXRZZjhHUXhFQzBIUWEvRkQyNEtvQ0dxbEgzdW84TkNqK2RtdmhXa2tPd0g4bTZIcWlvUDR6VzRIdHg2anZiY1JBK2xaRTNVZTlGY2tWWWZUZWtiR0RY'
 const START = {days:[1,4], reserve:[], start:'14:00', end:'16:00', preferred:['15:00','15:10'], daily:2, weekly:4, confirmed:{}}
 const LIMITS = {daily:2, weekly:14}
@@ -20,12 +20,14 @@ function week(day) {
   const thursday = plus(day, 4-weekday(day))
   return thursday.slice(0,4)+'-'+Math.floor((Date.parse(thursday)-Date.parse(thursday.slice(0,4)+'-01-01'))/6048e5)
 }
-// The invented free times are in the week of this Monday, the booked ones in the week before.
+// The invented free times are in the week of this Monday, the booked ones in the week before and on the Thursday, which then has all three kinds.
 function monday(now=Date.now()/1000) {
   const day = plus(local(now).slice(0,10),52)
   return plus(day,(8-weekday(day))%7)
 }
-const settings = () => JSON.parse(localStorage.getItem(KEY)) || {...START, bookings:[-7,-4].flatMap(n => ['T15:00','T15:10'].map(t => plus(monday(),n)+t))}
+// Shows how the page looks when DIV has nothing left.
+const full = ['?onbeschikbaar','?volboekt'].includes(location.search)
+const settings = () => JSON.parse(localStorage.getItem(KEY)) || {...START, bookings:[plus(monday(),-7)+'T15:00',plus(monday(),-7)+'T15:10',plus(monday(),3)+'T15:30']}
 
 // The same choice as preferences.select() and ranked().
 function ranked(group, room, wanted) {
@@ -70,7 +72,7 @@ function select(slots, c, now) {
   return chosen
 }
 
-// Three days of invented hourly checks, counted back from now.
+// Twenty days of invented hourly checks, counted back from now.
 function checks(now, booked=false) {
   const last = Math.floor((now-1020)/HOUR)*HOUR+1020
   const first = monday(now)
@@ -84,7 +86,7 @@ function checks(now, booked=false) {
   for (let ago=HOURS-1; ago>=0; ago--) {
     const row = {at:last-ago*HOUR, status:'ok', seconds:+(3.4+ago%7/5).toFixed(2), trace:['0.6s document HTTP 200']}
     rows.push(row)
-    if (ago === 38) { row.status = 'agenda TimeoutError'; row.seconds = 41.2; continue }
+    if ([38,131,132,133,260].includes(ago)) { row.status = 'agenda TimeoutError'; row.seconds = 41.2; continue }
     const observed = plan.filter(p => p[2] >= ago && p[3] < ago && !(booked && ago < 3)).map(p => slot(dates[p[0]],p[1])).sort()
     row.trace.push('2.6s klik Ga naar de eerst mogelijke afspraak', observed.length ? '3.4s '+observed.length+' vrij' : '3.4s melding: volledig volboekt')
     Object.assign(row, {observed, coverage:observed.length ? dates : [], full:!observed.length, matches:select(observed,START,row.at), revision:0})
@@ -93,10 +95,12 @@ function checks(now, booked=false) {
 }
 // The same bookkeeping as history.summary().
 function summary(rows) {
-  const active = {}, previous = {}, periods = []
+  const active = {}, previous = {}, periods = [], days = {}
   let booked = null
   for (const row of rows) {
     if (!row.observed) continue
+    const date = local(row.at).slice(0,10)
+    days[date] = (days[date] || 0)+1
     for (const s of Object.keys(active))
       if ((row.full || row.coverage.includes(s.slice(0,10))) && !row.observed.includes(s) && row.at < Date.parse(s)/1000) { active[s].gone = row.at; delete active[s] }
     for (const s of row.observed) {
@@ -107,11 +111,11 @@ function summary(rows) {
     if (row.full) booked = row.at
   }
   const spans = periods.filter(p => p.gone).map(p => (p.last-p.first)/60).sort((a,b) => a-b), n = spans.length
-  return {count:rows.length, since:rows[0].at, runs:rows.slice(-100).reverse(), periods:periods.reverse(),
+  return {count:rows.length, since:rows[0].at, runs:rows.slice(-100).reverse(), days, periods:periods.reverse(),
     median:n ? (spans[Math.floor((n-1)/2)]+spans[Math.floor(n/2)])/2 : null, closed:n, censored:Object.keys(active).length}
 }
 function info(now=Date.now()/1000) {
-  const rows = checks(now, location.search === '?volboekt'), last = rows.at(-1), config = settings()
+  const rows = checks(now, full), last = rows.at(-1), config = settings()
   return {state:{...last, checked:last.at, success:last.at}, config, form:null, url:AGENDA, choices:select(last.observed,config,now), due:last.at+HOUR, limits:LIMITS, ...summary(rows)}
 }
 
