@@ -270,8 +270,9 @@ function renderDay(slots) {
       +'<div class="foot"><div id="story"></div><div id="order"></div></div>'+(view === 'own' ? '<a class="add" href="agenda/'+chosen+'.ics" title="'+adding(open.length)+'" aria-label="'+adding(open.length)+'"></a>' : ''))
     for (const b of card.querySelectorAll('[data-time]')) b.setAttribute('aria-pressed',picks.includes(b.dataset.time) || b.dataset.time === opened)
     tell('#order',d.booking && picks.length ? '<button class="book '+(picks.every(fits) ? 'fit' : 'other')+'" data-book="'+picks.join(' ')+'">'+(picks.length > 1 ? 'Boek deze '+picks.length : 'Boek afspraak')+'</button>' : '',fresh)
-    tell('#story',!p ? '' : '<button class="story'+(p.gone ? ' lost' : '')+'" data-log="'+opened+'" title="Tonen in het logboek"><span>'+(picks.length > 1 && !p.gone ? '<b>'+timeOf(opened)+'</b> beschikbaar ' : 'Beschikbaar ')+(p.gone ? '' : 'sinds ')+'<b>'+(p.cut ? 'al langer' : brief(p.first))+'</b></span>'
-        +(p.gone ? '<span>Weg <b>'+(dateOf(p.gone) === dateOf(p.first) && !p.cut ? hour(p.gone) : brief(p.gone))+'</b></span>' : '')+'</button>',fresh)
+    // Always the same three lines, whatever was touched: which time, from when, until when.
+    tell('#story',!p ? '' : '<button class="story'+(p.gone ? ' lost' : '')+'" data-log="'+opened+'" title="Tonen in het logboek"><span><b>'+timeOf(opened)+'</b> beschikbaar</span>'
+      +'<span>van</span><b>'+(p.cut ? 'langer geleden' : brief(p.first))+'</b><span>tot</span><b>'+(p.gone ? brief(p.gone) : 'nu')+'</b></button>',fresh)
   } else put('#day',jump || none)
   // The card grows or shrinks to what is in it now.
   moving?.cancel()

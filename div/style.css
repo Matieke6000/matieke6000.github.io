@@ -104,16 +104,17 @@ body:not(.none) .legend .seen,.none .legend :is(.fit,.other){display:none}
 #day.empty p{color:var(--ink)}
 #day p{color:var(--mute);font-size:16px}/* Each time can be touched; only what is gone looks like a button. */
 #day li button{min-height:32px;font-size:21px;font-weight:500;letter-spacing:-.02em}#day li:has(button)::before{display:none}
-#day li:not(.gone) button{display:flex;align-items:center;gap:8px;margin:0 -9px;padding:0 9px;border-radius:10px;transition:box-shadow .2s}#day li:not(.gone) button::before{content:"";width:14px;height:14px;border-radius:5px;background:var(--c);box-shadow:inset 0 0 0 1px rgba(60,40,0,.16)}
+#day li:not(.gone) button{display:flex;align-items:center;gap:8px;margin:0 -8px;padding:0 8px;border-radius:10px;transition:box-shadow .2s}#day li:not(.gone) button::before{content:"";width:14px;height:14px;border-radius:5px;background:var(--c);box-shadow:inset 0 0 0 1px rgba(60,40,0,.16)}
 /* A chosen time gets the same ring as the chosen day. */
 #day li:not(.gone) [aria-pressed=true]{box-shadow:0 0 0 2.5px var(--ink)}
 #day .gone button{padding:0 9px;border-radius:9px;background:var(--c);color:var(--t);font-size:19px}#day .gone [aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--t)}
 /* What is known about a time on the left, the button to book it on the right. */
-.foot{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:10px}.foot:not(:has(button:not(.out))){margin:0}
-#story{position:relative;flex:1 1 150px;min-width:0}#order{position:relative;max-width:100%;margin-left:auto}#order .book{white-space:normal}.foot .out{position:absolute;inset:0 0 auto;pointer-events:none}#order .out{left:auto}
-.story{display:flex;flex-wrap:wrap;gap:0 14px;min-height:28px;color:var(--mute);font-size:16px;text-align:left}.story b{color:var(--ink);font-weight:600;white-space:nowrap}.lost b{color:#a5352b}.story span:last-child::after{content:"↓";content:"↓"/"";margin-left:7px}.story:hover b{text-decoration:underline}
+.foot{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;margin-top:10px}.foot:not(:has(button:not(.out))){margin:0}
+#story{position:relative;flex:1 0 auto}#order{position:relative;max-width:100%;margin-left:auto}#order .book{width:144px;gap:7px;padding:0;font-size:15px}.foot .out{position:absolute;inset:0 0 auto;pointer-events:none}#order .out{left:auto}
+.story{display:grid;grid-template-columns:auto 1fr;gap:0 7px;color:var(--mute);font-size:15px;line-height:20px;text-align:left;white-space:nowrap}.story span:first-child{grid-column:1/-1}.story b{color:var(--ink);font-weight:600}.lost b{color:#a5352b}.story span:first-child::after{content:"↓";content:"↓"/"";margin-left:6px}.story:hover b{text-decoration:underline}
 #day h2::first-letter{text-transform:uppercase}
-#day ul{display:flex;flex-wrap:wrap;gap:6px 27px;margin:5px -12px 0;padding:3px 12px}
+/* Fixed columns, so every kind of time lines up. */
+#day ul{display:grid;grid-template-columns:repeat(auto-fill,82px);gap:6px 24px;margin:5px -12px 0;padding:3px 12px}
 #day strong{font-size:21px;font-weight:500;letter-spacing:-.02em}/* The colour tells it already; a screen reader needs the word. */
 #day li span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .switches{display:grid;gap:8px}
@@ -189,7 +190,8 @@ summary::after{content:"+";margin-left:auto;font-size:22px;font-weight:400;color
 form label{display:block;font-size:15px;color:var(--mute)}form input{display:block;width:100%;min-width:0;margin:6px 0 12px;color:var(--ink)}
 [role=alert]:not(:empty){background:#fff3da;color:#6d4700;border-radius:10px;padding:12px 14px;margin-bottom:14px}
 
-@media(max-width:430px){#order .book{gap:7px;padding:0 14px 0 12px;font-size:16px}.story{font-size:15px}.legend{font-size:14px;gap:4px 11px}.legend li{gap:6px}}
+@media(max-width:430px){.legend{font-size:14px;gap:4px 11px}.legend li{gap:6px}}
+@media(max-width:374px){.story{font-size:14px}}
 @media(max-width:380px){h1{font-size:30px}header .quiet{padding:0 5px;font-size:14px}#view{grid-template-columns:auto auto auto;justify-content:center;gap:8px;font-size:16px}#view i{--w:96px;--k:44px}.legend{font-size:14px;column-gap:10px}}
 @media(min-width:700px){.switches{grid-template-columns:1fr 1fr}}
 @media(min-width:1000px){
@@ -199,7 +201,7 @@ form label{display:block;font-size:15px;color:var(--mute)}form input{display:blo
   #view{grid-area:2/2;font-size:22px;gap:18px}#view i{--w:148px;--k:68px}#day{grid-area:1/3}#day h2{font-size:18px}#day::before{top:calc(var(--point,50%) - 9px);left:-8px;transform:rotate(-45deg);transition:top var(--slow)}.title{min-height:0}
   .cell{height:clamp(56px,8svh,84px);gap:6px;padding:0 7px}.blocks i{font-size:15px;line-height:23px;margin:0 1.5px}em.seen{min-width:25px;padding:0 5px;font-size:14px;line-height:25px;border-radius:13px}.cell em{top:-7px;right:-4px}.blocks.four{display:flex;gap:0;max-width:none}.four i{margin:0 1.5px;font-size:15px;line-height:23px;border-radius:5px}.cell:has(.four){gap:6px}.busy:has(.seen) b{margin-left:9px;letter-spacing:0}
   /* The same card as on a phone; it moves along to the row of the chosen day. */
-  #order .book{gap:6px;padding:0 12px 0 11px;font-size:16px}#day{width:100%;align-self:start;transform:translateY(var(--y,0));transition:transform var(--slow)}#day ul{max-height:300px;overflow-y:auto}#day.low{min-height:136px}
+  #day{width:100%;align-self:start;transform:translateY(var(--y,0));transition:transform var(--slow)}#day ul{max-height:300px;overflow-y:auto}#day.low{min-height:136px}
   .switches,#help{width:min(680px,100%);margin:0 auto}
   .panels{grid-template-columns:repeat(3,1fr);gap:18px}#logbook{grid-column:1/-1}article{padding:24px}
 }
