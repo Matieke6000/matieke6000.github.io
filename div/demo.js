@@ -31,11 +31,12 @@ const full = ['?onbeschikbaar','?volboekt'].includes(location.search)
 // build.sh makes the calendar files for these days.
 const booked = now => [plus(monday(now),-7)+'T15:00',plus(monday(now),-7)+'T15:10',plus(monday(now),3)+'T15:30']
 // What one books here is forgotten when the page is loaded again, so it can be tried again.
-const mine = [], passwords = []
+const mine = [], passwords = [], letters = {sender:null, result:null}
+let letter
 const made = now => Date.parse(slot(plus(local(now).slice(0,10),-6),'14:20'))/1000
 const settings = () => {
   const orders = [{at:made(Date.now()/1000), slots:booked()}, ...mine]
-  return {...START, ...JSON.parse(localStorage.getItem(KEY)), bookings:orders.flatMap(o => o.slots).sort(), orders}
+  return {...START, ...JSON.parse(localStorage.getItem(KEY)), bookings:orders.flatMap(o => o.slots).sort(), orders, mail:letter}
 }
 
 // The same choice as preferences.select() and ranked().
@@ -137,7 +138,7 @@ function info(now=Date.now()/1000) {
   const past = summary(rows,config.orders.at(-1).at)
   const last = rows.at(-1), look = now < asked+WAIT ? 'busy' : now < asked+HOUR ? 'wait' : 'ready'
   return {state:{...last, checked:last.at, success:last.at, asked}, look, config, form:null, url:AGENDA, choices:select(last.observed,config,now),
-    due:Math.ceil((Math.max(now+1,last.at+24/config.looks*HOUR-1800)-1020)/HOUR)*HOUR+1020, booking:true, passwords, limits:LIMITS, ...past}
+    due:Math.ceil((Math.max(now+1,last.at+24/config.looks*HOUR-1800)-1020)/HOUR)*HOUR+1020, booking:true, passwords, mail:letters, limits:LIMITS, ...past}
 }
 
 function valid(c) {
@@ -167,6 +168,12 @@ function save(data) {
   if (data.action === 'settings') {
     for (const k of ['days','reserve','preferred','daily','weekly','looks','start','end']) c[k] = data[k]
     if (!valid(c)) return 400
+  } else if (data.action === 'mail') {
+    // A static page cannot mail, and keeps no address either.
+    if (data.user) letters.sender = data.user
+    if (data.trial) letters.result = {at:Date.now()/1000, error:'In de demo vertrekt er geen mail.'}
+    c.mail = letter = {on:data.on, to:data.to || letter?.to}
+    return 200
   } else if (['alerts','every'].includes(data.action)) {
     c.alerts = {on:!!c.alerts?.on, topic:/^div-demo-/.test(c.alerts?.topic) ? c.alerts.topic : 'div-demo-'+[...crypto.getRandomValues(new Uint8Array(6))].map(n => n.toString(16).padStart(2,'0')).join('')}
     if (data.action === 'every') c.every = data.on
@@ -184,7 +191,7 @@ window.fetch = async (url, options={}) => {
   if (options.method !== 'POST') return answer(info())
   const data = JSON.parse(options.body), status = save(data)
   // A message after every look, and one right away when that is switched on.
-  const text = status !== 200 ? '' : data.trial || data.action === 'every' && data.on ? 'de berichten werken.' : data.action === 'check' && settings().every ? 'net gekeken.' : ''
+  const text = status !== 200 ? '' : data.trial && data.action === 'alerts' || data.action === 'every' && data.on ? 'de berichten werken.' : data.action === 'check' && settings().every ? 'net gekeken.' : ''
   if (text && !(await send('https://ntfy.sh/'+settings().alerts.topic,{method:'POST',body:'DIV Alken (demo): '+text})).ok) throw Error()
   return answer(status === 200 && options.body.includes('"book"') ? {note:'Geboekt (demo, niet echt)'} : {}, status)
 }

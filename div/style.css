@@ -129,7 +129,7 @@ body:not(.none) .legend .seen,.none .legend :is(.fit,.other){display:none}
 .switches i::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .2s}
 .switches [aria-checked=true] i{background:var(--blue)}.switches [aria-checked=true] i::after{transform:translateX(18px)}
 #help{padding:16px;background:#fff}#help>*+*{margin-top:12px}#help ol{padding-left:22px}#help li+li{margin-top:12px}#help li::marker{font-weight:600}
-#help a{color:var(--cool);font-weight:600}.secret{display:flex;gap:8px;margin-top:8px}.secret code{flex:1;align-content:center;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.secret button{flex:none;padding:0 16px;border-radius:9px;background:var(--cool);color:#fff;font-weight:600}
+#letters p{margin-bottom:12px}#help a{color:var(--cool);font-weight:600}.secret{display:flex;gap:8px;margin-top:8px}.secret code{flex:1;align-content:center;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.secret button{flex:none;padding:0 16px;border-radius:9px;background:var(--cool);color:#fff;font-weight:600}
 code{display:block;padding:9px 12px;background:var(--well);border-radius:9px;font-size:15px;user-select:all;overflow-wrap:anywhere}
 form button,[data-trial]{min-height:48px;padding:0 20px;border-radius:12px;background:var(--ink);color:#fff;font-weight:600}
 form button:hover,[data-trial]:hover{background:#26356a}
@@ -202,7 +202,7 @@ form label{display:block;font-size:15px;color:var(--mute)}form input{display:blo
 @media(max-width:389px),(min-width:1000px) and (max-width:1130px){.story{font-size:14px}}
 @media(max-width:374px),(min-width:1000px) and (max-width:1130px){.story::after{display:none}#order .book{width:138px}}
 @media(max-width:380px){h1{font-size:30px}header .quiet{padding:0 5px;font-size:14px}#view{grid-template-columns:auto auto auto;justify-content:center;gap:8px;font-size:16px}#view i{--w:96px;--k:44px}.legend{font-size:14px;column-gap:10px}}
-@media(min-width:700px){.switches{grid-template-columns:1fr 1fr}}
+@media(min-width:700px){.switches{grid-template-columns:repeat(3,1fr)}}
 @media(min-width:1000px){
   html{--bar:56px}.hero{gap:14px;padding:4px 0 10px}
   .stage{grid-template-columns:minmax(max-content,1fr) minmax(0,680px) minmax(190px,1fr);gap:14px 34px;align-items:center}.board{padding:14px 18px 16px}

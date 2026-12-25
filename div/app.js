@@ -25,7 +25,7 @@ const today = () => dateOf(now())
 const seen = text => '<a class="say-seen" href="#checks">'+text+'</a>'
 const when = t => (dateOf(t) === today() ? '' : inZone(t,{weekday:'long'})+' ')+'om '+seen(hour(t))
 
-let d, month, chosen, view = 'free', kind = 'days', by = 'part', help = '', queue = Promise.resolve(), hush, asking, opened, hit, whole, moving, ordering, picks = []
+let d, month, chosen, view = 'free', kind = 'days', by = 'part', help = '', queue = Promise.resolve(), hush, asking, opened, hit, whole, moving, ordering, resend, picks = []
 
 const free = () => (d.state.observed || []).filter(s => Date.parse(s)/1000 > now() && !isBooked(s))
 const booked = () => d.config.bookings || []
@@ -74,11 +74,11 @@ async function load() {
 }
 
 // One change at a time, each built on the newest settings.
-function change(make, done='Opgeslagen') {
+function change(make, done='Opgeslagen', then) {
   queue = queue.then(async () => {
     try {
       const res = await fetch('api',{method:'POST',headers:{'Content-Type':'application/json','X-DIV':'1'},body:JSON.stringify({...make(d.config),revision:d.config.revision || 0})})
-      if (res.ok) toast(done)
+      if (res.ok) { toast(done); then?.() }
       else toast(res.status === 409 ? 'Er was net iets veranderd. Probeer het nog eens.' : 'Dat kan niet. Kijk na wat u invulde.', true)
       await load()
     } catch { toast('Geen verbinding. Er is niets opgeslagen.', true) }
@@ -327,15 +327,48 @@ function show(next, day=chosen) {
 
 // The shop of this phone; a computer has none.
 const shop = /iPhone|iPad/.test(navigator.userAgent) ? 'https://apps.apple.com/app/id1625396347' : /Android/.test(navigator.userAgent) && 'https://play.google.com/store/apps/details?id=io.heckel.ntfy'
+const MAIL = {password:'Gmail aanvaardt het app-wachtwoord niet.',address:'Gmail aanvaardt het e-mailadres niet.',connection:'De laatste mail kon niet vertrekken.'}
+const ready = () => !!d.mail.sender && !!d.config.mail?.to
+// Where the mails go, and once from which Gmail address they leave.
+function letters() {
+  const error = d.mail.result?.error, other = !d.mail.sender || resend || error === 'password'
+  return '<form id="letters"><label>Stuur de mails naar<input name="to" type="email" required maxlength="120" autocomplete="email" value="'+esc(d.config.mail?.to || '')+'"></label>'
+    +(other ? '<p>De mails vertrekken vanuit een Gmail-adres. Maak daar één keer een <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">app-wachtwoord</a> voor, met als naam DIV. Google vraagt daarvoor tweestapsverificatie.</p>'
+      +'<label>Gmail-adres<input name="user" type="email" required maxlength="120" autocomplete="off" value="'+esc(d.mail.sender || '')+'"></label>'
+      +'<label>App-wachtwoord, 16 letters<input name="password" type="password" required autocomplete="off"></label>' : '')
+    +(error ? '<p role="alert">'+esc(MAIL[error] || error)+'</p>' : '')
+    +'<button>Bewaar en stuur een proefmail</button></form>'+(other ? '' : '<button class="quiet" data-sender>Andere afzender</button> ')
+}
+async function saveMail(form) {
+  const {to,user,password} = Object.fromEntries(new FormData(form)), before = d.mail.result?.at
+  if (password !== undefined && !/^[a-z]{16}$/i.test(password.replace(/\s/g,''))) return toast('Een app-wachtwoord van Google telt 16 letters.',true)
+  let kept
+  change(() => ({action:'mail',on:true,trial:true,to:to.trim(),...password === undefined ? {} : {user:user.trim(),password}}),'We sturen een proefmail…',() => { kept = true; resend = false })
+  await queue
+  for (let i = 0; kept && i < 12 && d.mail.result?.at === before; i++) {
+    await new Promise(done => setTimeout(done,2500))
+    await load()
+  }
+  if (!kept || d.mail.result?.at === before) return
+  const error = d.mail.result.error
+  toast(error ? MAIL[error] || error : 'De proefmail is vertrokken',!!error)
+}
+document.onsubmit = e => {
+  if (e.target.id !== 'letters') return
+  e.preventDefault()
+  saveMail(e.target)
+}
 function renderSwitches() {
   const a = d.config.alerts || {}
   $('#alerts').setAttribute('aria-checked',!!a.on)
   $('#auto').setAttribute('aria-checked',!!d.config.auto)
+  $('#mail').setAttribute('aria-checked',!!d.config.mail?.on)
   const text = {
     alerts:a.on && '<ol><li>Zet de gratis app '+(shop ? '<a href="'+shop+'" target="_blank" rel="noopener noreferrer">ntfy</a>' : '<strong>ntfy</strong>')+' op uw telefoon en sta meldingen toe.</li>'
       +'<li>Kopieer uw geheime naam.<div class="secret"><code>'+esc(a.topic)+'</code><button data-copy="'+esc(a.topic)+'">Kopieer</button></div></li>'
       +'<li>Tik in ntfy op <strong>+</strong>, plak de naam en tik op <strong>Subscribe</strong>. Laat “Use another server” uit.</li>'
       +'<li>Kom terug en test het.</li></ol><button data-trial>Stuur een proefbericht</button> ',
+    mail:letters(),
     auto:d.config.auto && '<p>Automatisch boeken werkt nog niet. '+(!d.form ? 'Zodra er iets beschikbaar is, bewaren we één keer de boekingspagina van DIV. Er wordt niets verstuurd.' : d.form.captcha ? 'DIV controleert of een mens het formulier invult.' : 'De boekingspagina van DIV is al bewaard.')+'</p>',
   }[help]
   $('#help').hidden = !text
@@ -523,6 +556,14 @@ document.onclick = async e => {
   if (x.log) toLog(x.log)
   if (x.whole !== undefined) { whole = true; renderLog() }
   if (b.id === 'alerts') { help = a.on ? '' : 'alerts'; change(c => ({action:'alerts',on:!c.alerts?.on})) }
+  if (b.id === 'mail') {
+    const on = !!d.config.mail?.on
+    help = on || help === 'mail' ? '' : 'mail'
+    resend = false
+    if (ready()) change(c => ({action:'mail',on:!on}))
+    else renderSwitches()
+  }
+  if (x.sender !== undefined) { resend = true; renderSwitches() }
   if (b.id === 'auto') { help = d.config.auto ? '' : 'auto'; change(c => ({action:'auto',on:!c.auto})) }
   if (b.id === 'dev') {
     const box = $('#options'), open = box.hidden
