@@ -29,7 +29,12 @@ function monday(now=Date.now()/1000) {
 const full = ['?onbeschikbaar','?volboekt'].includes(location.search)
 // build.sh makes the calendar files for these days.
 const booked = now => [plus(monday(now),-7)+'T15:00',plus(monday(now),-7)+'T15:10',plus(monday(now),3)+'T15:30']
-const settings = () => ({...START, ...JSON.parse(localStorage.getItem(KEY)), bookings:booked(), booked_at:Date.parse(slot(plus(local(Date.now()/1000).slice(0,10),-6),'14:20'))/1000})
+// What one books here is forgotten when the page is loaded again, so it can be tried again.
+const mine = []
+const settings = () => {
+  const orders = [{at:Date.parse(slot(plus(local(Date.now()/1000).slice(0,10),-6),'14:20'))/1000, slots:booked()}, ...mine]
+  return {...START, ...JSON.parse(localStorage.getItem(KEY)), bookings:orders.flatMap(o => o.slots).sort(), orders}
+}
 
 // The same choice as preferences.select() and ranked().
 function ranked(group, room, wanted) {
@@ -125,10 +130,10 @@ const WAIT = 3
 function info(now=Date.now()/1000) {
   const rows = checks(now, full).filter(r => r.at <= asked || r.at > asked+1800), config = settings()
   if (asked && now >= asked+WAIT) rows.splice(rows.filter(r => r.at <= asked).length,0,{...rows.at(-1), at:Math.floor(asked)})
-  const past = summary(rows,config.booked_at)
+  const past = summary(rows,config.orders.at(-1).at)
   const last = rows.at(-1), look = now < asked+WAIT ? 'busy' : now < asked+HOUR ? 'wait' : 'ready'
   return {state:{...last, checked:last.at, success:last.at, asked}, look, config, form:null, url:AGENDA, choices:select(last.observed,config,now),
-    due:Math.ceil((Math.max(now+1,last.at+24/config.looks*HOUR-1800)-1020)/HOUR)*HOUR+1020, limits:LIMITS, ...past}
+    due:Math.ceil((Math.max(now+1,last.at+24/config.looks*HOUR-1800)-1020)/HOUR)*HOUR+1020, booking:true, limits:LIMITS, ...past}
 }
 
 function valid(c) {
@@ -143,6 +148,12 @@ function save(data) {
     return 200
   }
   const c = settings()
+  if (data.action === 'book') {
+    const open = info().state.observed
+    if (!data.slots.length || !data.slots.every(s => open.includes(s) && !c.bookings.includes(s.slice(0,16)))) return 409
+    mine.push({at:Math.floor(Date.now()/1000), slots:data.slots.map(s => s.slice(0,16))})
+    return 200
+  }
   if (data.revision !== (c.revision || 0)) return 409
   if (data.action === 'settings') {
     for (const k of ['days','reserve','preferred','daily','weekly','looks','start','end']) c[k] = data[k]
@@ -160,7 +171,23 @@ window.fetch = async (url, options={}) => {
   const status = save(JSON.parse(options.body))
   return answer({}, status)
 }
+// The same file as agenda.calendar(). The ready made files only know the first bookings.
+function calendar(slots, stamp=Date.now()) {
+  const utc = ms => new Date(ms).toISOString().replace(/[-:]|\.\d+/g,''), lines = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//DIV Monitor//NL','CALSCALE:GREGORIAN','METHOD:PUBLISH']
+  for (const s of slots) {
+    const start = Date.parse(slot(s.slice(0,10),s.slice(11)))
+    lines.push('BEGIN:VEVENT','UID:'+s.replace(/[-:]/g,'')+'@div-alken.local','DTSTAMP:'+utc(stamp),'DTSTART:'+utc(start),'DTEND:'+utc(start+6e5),'SUMMARY:Afspraak DIV Alken',
+      'LOCATION:DIV Alken\\, Kolmen 1214\\, 3570 Alken','CLASS:PRIVATE','END:VEVENT')
+  }
+  return [...lines,'END:VCALENDAR',''].join('\r\n')
+}
+addEventListener('click',e => {
+  const link = e.target.closest?.('a.add'), [,later,day] = link?.href.match(/(vanaf-)?([\d-]+)\.ics$/) || []
+  if (!day || !mine.length) return
+  link.href = 'data:text/calendar;charset=utf-8,'+encodeURIComponent(calendar(settings().bookings.filter(s => later ? s.slice(0,10) >= day : s.startsWith(day))))
+  if (matchMedia('(hover:hover)').matches) link.download = 'div-alken.ics'
+},true)
 // The hint comes back on every visit, so it can be tried again.
 localStorage.removeItem('div-hint')
-window.demo = {booked, select, summary, checks, info, valid}
+window.demo = {booked, calendar, select, summary, checks, info, valid}
 })()

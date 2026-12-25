@@ -6,15 +6,15 @@
 <meta name="theme-color" content="#fff0dd">
 <meta name="robots" content="noindex,nofollow">
 <title>DIV Alken</title>
-<link rel="stylesheet" href="style.css?v=9d959cb5f4">
-<script defer src="demo.js?v=ea6801bf3b"></script>
-<script defer src="app.js?v=a3b2dff42b"></script>
+<link rel="stylesheet" href="style.css?v=213034d9dd">
+<script defer src="demo.js?v=1219a5104d"></script>
+<script defer src="app.js?v=0aa35f6e6e"></script>
 </head>
 <body>
 <header><strong><b>DIV</b> demo</strong><a id="site" class="quiet" target="_blank" rel="noopener noreferrer">DIV-website ↗</a></header>
 <main>
 <section class="hero" aria-labelledby="headline">
-  <div class="title"><h1 id="headline" aria-live="polite">Even laden…</h1><a id="add" class="add" hidden><small aria-hidden="true">Voeg toe aan kalender<svg viewBox="0 0 26 26"><path d="M2 21C13 23 20 17 19 5M13 10l6-6 5 7"/></svg></small></a></div>
+  <div class="title"><h1 id="headline" aria-live="polite">Even laden…</h1><a id="add" class="add" hidden><small aria-hidden="true">Voeg toe aan kalender<svg viewBox="0 0 26 26"><path d="M2 21C13 23 20 17 19 5M13 10l6-6 5 7"/></svg></small></a><button id="book" class="book fit" hidden></button></div>
   <div class="stage">
     <ul class="legend">
       <li class="own">Geboekt</li>
@@ -77,6 +77,11 @@
 </section>
 </main>
 <footer>Privéhulpmiddel, geen website van de overheid.</footer>
+<dialog id="sure" aria-labelledby="sure-title"><div>
+  <div id="wish"></div>
+  <p>Demo: er wordt niets echt geboekt.</p>
+  <div class="answer"><button id="no">Nee</button><button id="yes">Ja, boek</button></div>
+</div></dialog>
 <div id="toast" role="status"></div>
 </body>
 </html>
