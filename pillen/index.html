@@ -1,0 +1,872 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#171e2d">
+<title>Pillenvoorraad</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&display=swap">
+<style>
+/* Page base. On phones the tab bar and the sheet already keep clear of the home indicator. */
+:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px)}
+@media (min-width:900px){:root{padding-bottom:env(safe-area-inset-bottom,0px)}}
+body{margin:0;padding:0}
+[hidden]{display:none!important}
+</style>
+<style>
+/* Layout: one-screen app. Desktop = header, three columns (voorraad | grafieken | kalender + dag), big day slider at the bottom.
+   Phone = header, one full-height view, day slider, bottom tab bar. Nothing scrolls the page; every slider-driven value sits in a fixed-width slot. */
+:root{
+  --bg:#eef1f6; --surface:#ffffff; --ink:#17223b; --muted:#5b6580; --line:#dce1ea; --foil:#cfd5e0; --foil-hi:#eaeef4;
+  --accent:#2a5bd7; --accent-ink:#ffffff; --good:#1d7f54; --warn:#b26d00; --bad:#c0392b;
+  --good-bg:#e3f3ea; --warn-bg:#fbf0dc; --bad-bg:#fbe6e3; --scrim:rgba(15,20,32,.45);
+  --display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;
+  --body:"Atkinson Hyperlegible","Segoe UI",system-ui,-apple-system,sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#0d121c; --surface:#171e2d; --ink:#e6eaf2; --muted:#9aa4ba; --line:#2a3346; --foil:#38425a; --foil-hi:#48536b;
+  --accent:#7ea4ff; --accent-ink:#0d121c; --good:#4cc48c; --warn:#f0a640; --bad:#ff7a6e;
+  --good-bg:#16301f; --warn-bg:#33270f; --bad-bg:#3a1a17; --scrim:rgba(0,0,0,.6); color-scheme:dark }}
+:root[data-theme="dark"]{
+  --bg:#0d121c; --surface:#171e2d; --ink:#e6eaf2; --muted:#9aa4ba; --line:#2a3346; --foil:#38425a; --foil-hi:#48536b;
+  --accent:#7ea4ff; --accent-ink:#0d121c; --good:#4cc48c; --warn:#f0a640; --bad:#ff7a6e;
+  --good-bg:#16301f; --warn-bg:#33270f; --bad-bg:#3a1a17; --scrim:rgba(0,0,0,.6); color-scheme:dark }
+*{box-sizing:border-box}
+html,body{height:100%;overflow:hidden;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+button,select,input{touch-action:manipulation}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.45}
+.app{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto}
+h1,h2{font-family:var(--display);margin:0;text-wrap:balance}
+h1{font-weight:800;font-size:1.45rem;letter-spacing:-.01em}
+h2{font-weight:600;font-size:1.05rem}
+button{font:inherit;color:inherit}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tn{font-variant-numeric:tabular-nums}
+.btn{font-weight:700;border-radius:9px;padding:8px 14px;cursor:pointer;border:1px solid var(--line);background:var(--surface);color:var(--ink);white-space:nowrap}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.danger{color:var(--bad);border-color:var(--bad)}
+.btn:disabled{opacity:.45;cursor:default}
+.icon-btn{border:1px solid var(--line);background:var(--surface);border-radius:9px;width:36px;height:36px;cursor:pointer;font-size:1.15rem;flex:none}
+.icon-btn:disabled{opacity:.4;cursor:default}
+
+header{background:var(--surface);border-bottom:1px solid var(--line);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:10px;display:flex;align-items:center;gap:12px}
+.brand{display:flex;flex-direction:column;margin-right:auto}
+.status{font-size:.78rem;color:var(--muted)}
+
+main{min-height:0;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(0,.95fr);gap:14px;padding:14px max(16px,env(safe-area-inset-right,0px)) 14px max(16px,env(safe-area-inset-left,0px));position:relative}
+.panel{min-height:0;display:flex;flex-direction:column;gap:12px}
+.box{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;min-height:0;min-width:0;display:flex;flex-direction:column;gap:8px}
+.box-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.grow{flex:1 1 0}
+.scrolly{overflow-y:auto;min-height:0;overscroll-behavior:contain}
+.chart{flex:1 1 0;min-height:0;position:relative;overflow:hidden}
+.chart svg{position:absolute;inset:0;display:block}
+.sel-pill{font-size:.8rem;font-weight:700;color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,transparent);padding:2px 9px;border-radius:999px;white-space:nowrap;min-width:8.6em;text-align:center}
+
+/* voorraad */
+.summary{font-size:.95rem;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.summary b{display:inline-block;min-width:2.6ch;text-align:center}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px;align-content:start}
+.card{border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:9px;background:var(--surface);text-align:left;cursor:pointer;min-width:0}
+.card:hover{border-color:var(--accent)}
+.card-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.med-name{display:flex;align-items:center;gap:8px;font-weight:700;font-size:1rem;min-width:0;overflow-wrap:anywhere}
+.dot{width:11px;height:11px;border-radius:50%;flex:none;display:inline-block}
+.chip{font-size:.74rem;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap;min-width:9.6em;text-align:center;flex:none;transition:background-color .25s,color .25s}
+.chip.good{background:var(--good-bg);color:var(--good)}
+.chip.warn{background:var(--warn-bg);color:var(--warn)}
+.chip.bad{background:var(--bad-bg);color:var(--bad)}
+.blister{background:linear-gradient(135deg,var(--foil-hi),var(--foil));border-radius:9px;padding:8px;display:grid;gap:5px;justify-content:start;align-self:flex-start}
+.cell{position:relative;display:block;aspect-ratio:1;border-radius:50%;border:1.5px dashed color-mix(in srgb,var(--muted) 60%,transparent);background:color-mix(in srgb,var(--surface) 30%,transparent)}
+.cell i{position:absolute;inset:-1.5px;border-radius:50%;background:var(--pill);box-shadow:inset -2px -3px 0 rgba(0,0,0,.18),inset 2px 2px 0 rgba(255,255,255,.35);transform:scale(.3);opacity:0;clip-path:inset(0 0 0 0)}
+.cell.on i,.cell.half i{transform:scale(1);opacity:1}
+.cell.half i{clip-path:inset(0 50% 0 0)}
+.range-pick{display:flex;align-items:center;gap:6px;font-size:.82rem;color:var(--muted)}
+.range-pick select{font:inherit;font-size:.85rem;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:5px 8px;cursor:pointer}
+.bwrap{display:flex;gap:12px;align-items:stretch;min-width:0}
+.bmain{position:relative;align-self:start;flex:0 1 auto;min-width:0}
+.bmain .blister{position:relative;z-index:2;transform-origin:50% 50%}
+.bmain .ghost{position:absolute;inset:0;z-index:1;pointer-events:none;transform-origin:70% 30%}
+.side{display:flex;flex-direction:column;align-items:flex-end;justify-content:space-between;gap:8px;flex:1 0 72px;min-width:0}
+.big{text-align:right;line-height:1}
+.big b{font-family:var(--display);font-weight:800;font-size:2.4rem;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--pill);display:inline-block;min-width:2.2ch}
+.big b.zero{color:var(--muted)}
+.big small{display:block;font-size:.72rem;color:var(--muted);margin-top:3px;white-space:nowrap}
+.stack{display:flex;flex-wrap:wrap-reverse;justify-content:flex-end;gap:4px;max-width:80px}
+.mini{width:18px;height:13px;border-radius:3px;background:radial-gradient(circle,var(--pill) 1.7px,transparent 2.2px) 1px 0/5.4px 6.4px,linear-gradient(135deg,var(--foil-hi),var(--foil));box-shadow:0 1px 0 rgba(0,0,0,.12);transform:scale(.4);opacity:0}
+.mini.on{transform:none;opacity:1}
+.bmeta{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.8rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.bmeta .open{min-width:12ch}
+.boxes{display:flex;align-items:center;gap:3px}
+.boxes .b{width:12px;height:9px;border-radius:2px;background:var(--pill);opacity:.18}
+.boxes .b.on{opacity:1}
+.boxes .cnt{min-width:5.2ch;text-align:right}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:.84rem;margin:0}
+.facts dt{color:var(--muted)}
+.facts dd{margin:0;text-align:right;font-weight:700;font-variant-numeric:tabular-nums;transition:color .25s}
+.facts dd.neg{color:var(--bad)}
+.blank{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:12px;padding:20px;color:var(--muted);height:100%}
+.blank .art{display:flex;gap:6px}
+.blank .art span{width:22px;height:22px;border-radius:50%;border:2px dashed var(--muted)}
+.blank strong{color:var(--ink);font-size:1.05rem}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.78rem;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+svg text{fill:var(--ink);font-family:var(--body);font-size:11.5px;font-variant-numeric:tabular-nums}
+svg .muted{fill:var(--muted)}
+svg .grid{stroke:var(--line)}
+svg .zero{stroke:var(--muted)}
+
+/* kalender */
+.cal-nav{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.cal-nav h2{text-transform:capitalize}
+.wdrow,.grid7{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+.grid7{flex:1 1 0;min-height:0}
+.wd{font-size:.7rem;color:var(--muted);text-align:center;text-transform:uppercase;letter-spacing:.06em}
+.day{border:0;border-radius:7px;padding:3px 4px;background:var(--bg);display:flex;flex-direction:column;justify-content:space-between;gap:2px;font-size:.8rem;font-variant-numeric:tabular-nums;min-height:0;overflow:hidden;cursor:pointer;text-align:left;transition:background-color .22s,color .22s,box-shadow .22s}
+.day:hover{box-shadow:inset 0 0 0 1px var(--accent)}
+.day.out{opacity:.45}
+.day.past{opacity:.3;cursor:default}
+.day.past:hover{box-shadow:none}
+.day.today .n{color:var(--accent);font-weight:800}
+.day.sel{background:var(--accent);color:var(--accent-ink);opacity:1}
+.day.sel .n{color:var(--accent-ink);font-weight:800}
+.day .top{display:flex;justify-content:space-between;align-items:center;gap:2px}
+.day .flag{width:7px;height:7px;border-radius:50%}
+.bars{display:flex;align-items:flex-end;gap:1.5px;height:42%;min-height:6px}
+.bars i{flex:1;max-width:6px;border-radius:1.5px 1.5px 0 0;min-height:1.5px}
+.bars i.zero{background:var(--bad)!important;height:2px!important}
+.day.sel .bars i{box-shadow:0 0 0 1px var(--accent-ink)}
+.cal-key{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.74rem;color:var(--muted)}
+.cal-key .flag{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:4px}
+
+/* dag-detail */
+.dayhead{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:8px}
+.dayhead strong{font-family:var(--display);font-size:1.05rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dayhead span{color:var(--muted);font-size:.85rem;white-space:nowrap;min-width:12ch;text-align:right}
+.dlist{display:flex;flex-direction:column}
+.drow{display:grid;grid-template-columns:48px minmax(0,1fr) 5.2em;gap:10px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)}
+.drow:last-child{border-bottom:0}
+.drow .nm{font-weight:700;font-size:.92rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.drow .sub{color:var(--muted);font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;transition:color .25s}
+.drow .sub.bad{color:var(--bad);font-weight:700}
+.drow .num{font-family:var(--display);font-weight:800;font-size:1.15rem;font-variant-numeric:tabular-nums;text-align:right;line-height:1.1}
+.drow .num small{display:block;font-family:var(--body);font-weight:400;font-size:.72rem;color:var(--muted)}
+.note{color:var(--muted);font-size:.85rem;margin:0}
+
+/* dag-slider */
+.dayslider{background:var(--surface);border-top:1px solid var(--line);padding:10px max(16px,env(safe-area-inset-right,0px)) 12px max(16px,env(safe-area-inset-left,0px));display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 18px;align-items:center}
+.ds-ctrl{display:flex;align-items:center;gap:8px}
+.ds-ctrl .btn{padding:7px 12px}
+.ds-date{display:flex;flex-direction:column;align-items:center;width:10.5rem;flex:none}
+.ds-date strong{font-family:var(--display);font-size:1.15rem;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ds-date span{font-size:.8rem;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.ds-track{position:relative;padding-top:12px}
+.ds-marks{position:absolute;left:11px;right:11px;top:0;height:12px;pointer-events:none}
+.ds-marks i{position:absolute;top:0;width:3px;height:12px;border-radius:2px;transform:translateX(-50%)}
+input[type=range]#day{width:100%;margin:0;accent-color:var(--accent);height:26px;cursor:pointer}
+.ds-ends{display:flex;justify-content:space-between;font-size:.74rem;color:var(--muted);padding-inline:2px}
+
+/* sheet */
+.sheet-wrap{position:fixed;inset:0;background:var(--scrim);z-index:20;display:flex;align-items:center;justify-content:center;padding:16px}
+.sheet{background:var(--surface);border-radius:16px;width:min(440px,100%);max-height:100%;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:12px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.sheet-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.field{display:flex;flex-direction:column;gap:4px}
+.field label,.field .lbl{font-weight:700;font-size:.9rem}
+.field small{color:var(--muted)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+input[type=text],input[type=number]{font:inherit;font-size:16px;padding:9px 11px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+.swatches{display:flex;gap:8px;flex-wrap:wrap}
+.swatches button{width:30px;height:30px;border-radius:50%;border:2px solid transparent;cursor:pointer}
+.swatches button[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 2px var(--surface)}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.btns .btn{flex:1 1 auto}
+.err{color:var(--bad);font-size:.88rem;margin:0}
+.close{border:0;background:transparent;font-size:1.5rem;line-height:1;cursor:pointer;color:var(--muted);width:36px;height:36px}
+.detail-big{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+.detail-big div{background:var(--bg);border-radius:10px;padding:8px 4px}
+.detail-big b{display:block;font-size:1.2rem;font-variant-numeric:tabular-nums;font-family:var(--display)}
+.detail-big span{font-size:.75rem;color:var(--muted)}
+.sheet .cell i{transition:none}
+
+nav.tabs{display:none}
+.fab{display:none}
+
+@media (prefers-reduced-motion:no-preference){
+  .cell i{transition:transform .28s cubic-bezier(.34,1.45,.5,1),opacity .2s ease,clip-path .2s ease}
+  .boxes .b{transition:opacity .25s}
+  .mini{transition:transform .35s cubic-bezier(.34,1.5,.5,1),opacity .25s}
+  .sheet{animation:up .18s ease-out}
+  @keyframes up{from{transform:translateY(16px);opacity:.6}to{transform:none;opacity:1}}
+  .grid7.swap{animation:fade .22s ease-out}
+  @keyframes fade{from{opacity:.25}to{opacity:1}}
+}
+
+@media (max-width:899px){
+  header{padding-block:8px}
+  h1{font-size:1.25rem}
+  #add-top{display:none}
+  .range-pick span{display:none}
+  main{display:block;padding:10px max(12px,env(safe-area-inset-right,0px)) 10px max(12px,env(safe-area-inset-left,0px))}
+  .panel{height:100%}
+  .panel:not(.active){display:none}
+  .cards{grid-template-columns:1fr}
+  #p-stock .scrolly{padding-bottom:70px}
+  .dayslider{grid-template-columns:minmax(0,1fr);padding-top:6px;padding-bottom:6px;gap:2px;padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:max(10px,env(safe-area-inset-right,0px))}
+  .ds-ctrl{gap:4px;justify-content:space-between;min-width:0}
+  .ds-ctrl .btn{padding:6px 8px;font-size:.78rem;border-radius:8px}
+  .ds-ctrl .icon-btn{width:32px;height:32px;font-size:1.05rem}
+  .ds-date{flex:1 1 auto;width:auto;min-width:0}
+  .ds-date strong{font-size:.9rem;letter-spacing:-.01em}
+  .ds-date span{font-size:.72rem}
+  .ds-track{padding-top:9px}
+  .ds-marks{height:9px}.ds-marks i{height:9px}
+  input[type=range]#day{height:30px}
+  .ds-ends{font-size:.68rem}
+  .box{padding:10px;border-radius:12px}
+  .card{padding:10px;gap:8px}
+  .bwrap{gap:10px}
+  .side{flex-basis:62px}
+  .big b{font-size:2rem}
+  .stack{max-width:66px}
+  .facts{font-size:.82rem}
+  .chip{min-width:0;padding:2px 8px}
+  .range-pick select{padding:4px 6px;font-size:.8rem}
+  nav.tabs{display:grid;grid-template-columns:repeat(3,1fr);background:var(--surface);border-top:1px solid var(--line);padding:4px max(8px,env(safe-area-inset-right,0px)) calc(4px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px))}
+  nav.tabs button{border:0;background:transparent;padding:5px 4px;display:flex;flex-direction:column;align-items:center;gap:1px;font-size:.74rem;color:var(--muted);cursor:pointer;border-radius:10px}
+  nav.tabs button svg{width:22px;height:22px}
+  nav.tabs button[aria-selected=true]{color:var(--accent);font-weight:700;background:color-mix(in srgb,var(--accent) 12%,transparent)}
+  .fab{display:flex;position:absolute;right:max(16px,env(safe-area-inset-right,0px));bottom:14px;width:54px;height:54px;border-radius:50%;border:0;background:var(--accent);color:var(--accent-ink);font-size:1.8rem;align-items:center;justify-content:center;box-shadow:0 8px 20px rgba(0,0,0,.25);cursor:pointer;z-index:4}
+  .sheet-wrap{align-items:flex-end;padding:0}
+  .sheet{width:100%;border-radius:18px 18px 0 0;padding-bottom:calc(18px + env(safe-area-inset-bottom,0px));max-height:92%}
+  #p-cal .cal-box{flex:1.7 1 0!important}
+  #dd-note{display:none}
+  .day{justify-content:flex-start}
+  .bars{height:auto;flex:1 1 0;min-height:3px}
+}
+@media (max-width:899px) and (max-height:760px){
+  header{padding-block:6px}
+  h1{font-size:1.1rem}
+  .status{font-size:.7rem}
+  main{padding-top:8px;padding-bottom:8px}
+  .panel{gap:8px}
+  .cal-key{display:none}
+  .legend{font-size:.72rem}
+  .ds-ends{display:none}
+  nav.tabs button{padding:3px 4px;font-size:.7rem}
+  nav.tabs button svg{width:20px;height:20px}
+  .day{font-size:.74rem;padding:2px 3px}
+  .dayhead strong{font-size:.98rem}
+  .drow{padding:3px 0}
+}
+@media (max-width:360px){
+  .ds-ctrl .btn{padding:5px 6px;font-size:.72rem}
+  .ds-date strong{font-size:.92rem}
+  .side{flex-basis:54px}
+  .big b{font-size:1.7rem}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <h1>Pillenvoorraad</h1>
+      <span class="status" id="status">Gegevens laden…</span>
+    </div>
+    <label class="range-pick" for="range"><span>Bereik slider</span>
+      <select id="range"><option value="31">1 maand</option><option value="92">3 maanden</option><option value="183">6 maanden</option><option value="365">1 jaar</option><option value="730">2 jaar</option></select>
+    </label>
+    <button type="button" class="btn primary" id="add-top">+ Medicijn</button>
+  </header>
+
+  <main>
+    <section class="panel active" id="p-stock" aria-labelledby="h-stock">
+      <div class="box grow">
+        <div class="box-head">
+          <h2 id="h-stock">Voorraad</h2>
+          <span class="sel-pill tn" id="stock-pill"></span>
+        </div>
+        <p class="summary tn" id="summary"></p>
+        <div class="scrolly grow" id="stock-body"></div>
+      </div>
+    </section>
+
+    <section class="panel" id="p-charts" aria-label="Grafieken">
+      <div class="box grow">
+        <strong>Vandaag en op de gekozen dag</strong>
+        <div class="legend"><span><i style="background:var(--muted);opacity:.35"></i>Vandaag</span><span><i style="background:var(--muted)"></i>Gekozen dag</span><span><i style="background:var(--bad)"></i>Tekort</span></div>
+        <div class="chart" id="chart1"></div>
+      </div>
+      <div class="box grow">
+        <strong id="c2-title">Verloop</strong>
+        <div class="legend" id="c2-legend"></div>
+        <div class="chart" id="chart2"></div>
+      </div>
+    </section>
+
+    <section class="panel" id="p-cal" aria-labelledby="cal-title">
+      <div class="box cal-box" style="flex:1.35 1 0">
+        <div class="cal-nav">
+          <button type="button" class="icon-btn" id="cal-prev" aria-label="Vorige maand">‹</button>
+          <h2 id="cal-title"></h2>
+          <button type="button" class="icon-btn" id="cal-next" aria-label="Volgende maand">›</button>
+        </div>
+        <div class="wdrow"><div class="wd">ma</div><div class="wd">di</div><div class="wd">wo</div><div class="wd">do</div><div class="wd">vr</div><div class="wd">za</div><div class="wd">zo</div></div>
+        <div class="grid7" id="cal-grid"></div>
+        <div class="cal-key">
+          <span>staafjes = voorraad per medicijn</span>
+          <span><span class="flag" style="background:var(--bad)"></span>op</span>
+          <span><span class="flag" style="background:var(--warn)"></span>doosje halen</span>
+        </div>
+      </div>
+      <div class="box" style="flex:1 1 0">
+        <div class="dayhead"><strong id="dd-title"></strong><span id="dd-sub" class="tn"></span></div>
+        <div class="scrolly grow" id="dd-body"></div>
+      </div>
+    </section>
+
+    <button type="button" class="fab" id="add-fab" aria-label="Medicijn toevoegen">+</button>
+  </main>
+
+  <div class="dayslider">
+    <div class="ds-ctrl">
+      <button type="button" class="btn" id="to-today">Vandaag</button>
+      <button type="button" class="icon-btn" id="d-prev" aria-label="Een dag terug">‹</button>
+      <div class="ds-date"><strong id="sel-date"></strong><span id="sel-rel"></span></div>
+      <button type="button" class="icon-btn" id="d-next" aria-label="Een dag verder">›</button>
+      <button type="button" class="btn" id="to-next" title="Spring naar de eerstvolgende dag dat een medicijn op is">Volgende op ›</button>
+    </div>
+    <div>
+      <div class="ds-track">
+        <div class="ds-marks" id="ds-marks"></div>
+        <input type="range" id="day" min="0" max="183" step="1" value="0" aria-label="Kies een dag">
+      </div>
+      <div class="ds-ends tn" id="ds-ends"></div>
+    </div>
+  </div>
+
+  <nav class="tabs" role="tablist" aria-label="Weergave">
+    <button type="button" role="tab" aria-selected="true" data-tab="p-stock">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="8" cy="10" r="1.6" fill="currentColor"/><circle cx="12" cy="10" r="1.6" fill="currentColor"/><circle cx="16" cy="10" r="1.6"/><circle cx="8" cy="14.5" r="1.6"/><circle cx="12" cy="14.5" r="1.6"/><circle cx="16" cy="14.5" r="1.6"/></svg>
+      Voorraad</button>
+    <button type="button" role="tab" aria-selected="false" data-tab="p-charts">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20h16"/><path d="M7 16v-5"/><path d="M12 16V6"/><path d="M17 16v-8"/></svg>
+      Grafieken</button>
+    <button type="button" role="tab" aria-selected="false" data-tab="p-cal">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+      Kalender</button>
+  </nav>
+</div>
+
+<div class="sheet-wrap" id="sheet-wrap" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" id="sheet"></div>
+</div>
+
+<script>
+(function(){
+const PALETTE=["#e4572e","#2a9d8f","#e9b949","#7b61ff","#3a86ff","#f28482","#7cb518","#ff9f1c"];
+const RANGES=[[31,"1 maand"],[92,"3 maanden"],[183,"6 maanden"],[365,"1 jaar"],[730,"2 jaar"]];
+let MAXD=183;
+try{const v=parseInt(localStorage.getItem("pillen.range"),10);if(RANGES.some(x=>x[0]===v))MAXD=v}catch(e){}
+const RM=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+/* ---------- dates ---------- */
+const iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const parse=s=>{const [y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d,12)};
+const today=()=>{const n=new Date();return new Date(n.getFullYear(),n.getMonth(),n.getDate(),12)};
+const addDays=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n,12);
+const addMonths=(d,n)=>{const t=new Date(d.getFullYear(),d.getMonth()+n,1,12);const last=new Date(t.getFullYear(),t.getMonth()+1,0).getDate();t.setDate(Math.min(d.getDate(),last));return t};
+const dayDiff=(a,b)=>Math.round((b-a)/864e5);
+const MON=["jan","feb","mrt","apr","mei","jun","jul","aug","sep","okt","nov","dec"];
+const WD=["zo","ma","di","wo","do","vr","za"];
+const p2=n=>String(n).padStart(2,"0");
+const fDate=d=>`${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}`;
+const fFixed=d=>`${WD[d.getDay()]} ${p2(d.getDate())} ${MON[d.getMonth()]} ${d.getFullYear()}`;
+const fNum=n=>(Math.round(n*2)/2).toLocaleString("nl-BE",{maximumFractionDigits:1});
+const rel=n=>n===0?"vandaag":n===1?"morgen":`over ${n} dagen`;
+
+/* ---------- model ---------- */
+function stockToday(m){const s=m.stockDate?parse(m.stockDate):today();return m.stock-m.perDay*Math.max(0,dayDiff(s,today()))}
+const stockF=(m,d)=>stockToday(m)-m.perDay*d;           // pills at the start of day d (fractional d allowed)
+function opDay(m){                                       // first day (from today) without a full dose
+  if(!(m.perDay>0))return null;
+  const s=m.stockDate?parse(m.stockDate):today();
+  return dayDiff(today(),addDays(s,Math.floor(m.stock/m.perDay+1e-9)));
+}
+function status(m,d){
+  const v=stockF(m,d),op=opDay(m);
+  const empty=m.perDay>0&&v<m.perDay-1e-9;
+  const need=empty?Math.ceil((m.perDay-Math.max(v,-Infinity))/m.boxSize):0;
+  const left=op===null?null:op-d;
+  let chip;
+  if(empty)chip=["bad",v<=0?`Op · ${need} ${need===1?"doosje":"doosjes"} nodig`:"Op"];
+  else if(left!==null&&left<=7)chip=["warn",`Nog ${left} ${left===1?"dag":"dagen"}`];
+  else chip=["good","Genoeg"];
+  return{v,op,empty,need,left,chip};
+}
+
+/* ---------- state ---------- */
+let meds=[],selDays=0,shown=0,tab="p-stock",loaded=false,backend=null,sheet=null,calMonth=null;
+try{const v=parseInt(localStorage.getItem("pillen.days"),10);if(v>=0&&v<=MAXD)selDays=v}catch(e){}
+shown=selDays;
+const sel=()=>addDays(today(),selDays);
+const monthOf=d=>new Date(d.getFullYear(),d.getMonth(),1,12);
+calMonth=monthOf(sel());
+let refs={};   // per med DOM refs
+
+/* ---------- blister ---------- */
+function blisterState(m,count){
+  const box=Math.max(1,Math.round(m.boxSize||1));
+  let full=0,open=0,half=false;
+  if(count>1e-6){const whole=Math.ceil(count-1e-6);full=Math.ceil(whole/box)-1;open=whole-full*box;half=(whole-count)>=.25&&(whole-count)<.75}
+  return{box,full,open,half,inOpen:count>1e-6?open-(half?.5:0):0};
+}
+function blisterSkeleton(m,cellPx,maxFull){
+  const box=Math.max(1,Math.round(m.boxSize||1)),cols=box<=10?5:box<=42?7:10;
+  return `<div class="bwrap" style="--pill:${m.color}">
+      <div class="bmain"><div class="blister" style="grid-template-columns:repeat(${cols},minmax(0,${cellPx}px))" role="img">${"<span class='cell'><i></i></span>".repeat(box)}</div></div>
+      <div class="side"><div class="big"><b class="cnt">0×</b><small class="cntl">volle doosjes</small></div><div class="stack">${"<span class='mini'></span>".repeat(maxFull)}</div></div>
+    </div>
+    <div class="bmeta"><span class="open"></span><span class="ofall"></span></div>`;
+}
+function boxSwap(root,forward){
+  if(RM)return;
+  const main=root.querySelector(".bmain"),bl=main&&main.querySelector(".blister");if(!bl)return;
+  const now=performance.now();if(root._swapAt&&now-root._swapAt<260)return;root._swapAt=now;
+  const old=main.querySelector(".ghost");if(old)old.remove();
+  const g=bl.cloneNode(true);g.className="blister ghost";g.removeAttribute("role");
+  g.querySelectorAll(".cell").forEach(c=>c.className=forward?"cell":"cell on");
+  g.querySelectorAll(".cell i").forEach(i=>i.style.transition="none");
+  main.appendChild(g);
+  // where the stack's next mini box sits, relative to the main blister
+  const minis=root.querySelectorAll(".mini"),full=root._full||0;
+  const target=minis[Math.min(full,minis.length-1)]||root.querySelector(".stack");
+  let dx=60,dy=20;
+  if(target){const a=bl.getBoundingClientRect(),t=target.getBoundingClientRect();dx=t.left+t.width/2-(a.left+a.width/2);dy=t.top+t.height/2-(a.top+a.height/2)}
+  const back=[{transform:"none",opacity:1,filter:"none"},{transform:"translate(18px,-14px) scale(.7)",opacity:0,filter:"blur(2px) saturate(.4)"}];
+  const fromStack=[{transform:`translate(${dx}px,${dy}px) scale(.12)`,opacity:.2},{transform:"none",opacity:1}];
+  if(forward){
+    g.animate(back,{duration:560,easing:"cubic-bezier(.4,0,.2,1)",fill:"forwards"}).onfinish=()=>g.remove();
+    bl.animate(fromStack,{duration:520,easing:"cubic-bezier(.2,.9,.3,1.15)"});
+  }else{
+    g.style.zIndex=3;
+    g.animate(fromStack.slice().reverse(),{duration:480,easing:"cubic-bezier(.5,0,.6,.2)",fill:"forwards"}).onfinish=()=>g.remove();
+    bl.animate(back.slice().reverse(),{duration:520,easing:"cubic-bezier(.2,.8,.3,1)"});
+  }
+}
+function paintBlister(root,m,count){
+  const st=blisterState(m,count);
+  if(root._full!==undefined&&st.full!==root._full)boxSwap(root,st.full<root._full);
+  root._full=st.full;
+  const cells=root.querySelectorAll(".bmain > .blister .cell");
+  for(let i=0;i<cells.length;i++){
+    const want=i<st.open?((st.half&&i===st.open-1)?"cell half":"cell on"):"cell";
+    if(cells[i].className!==want)cells[i].className=want;
+  }
+  const ms=root.querySelectorAll(".mini");
+  for(let i=0;i<ms.length;i++)ms[i].classList.toggle("on",i<st.full);
+  const o=root.querySelector(".open");if(o)o.textContent=`${fNum(st.inOpen)}/${st.box} in open doosje`;
+  const c=root.querySelector(".cnt");if(c){c.textContent=st.full+"×";c.classList.toggle("zero",!st.full)}
+  const cl=root.querySelector(".cntl");if(cl)cl.textContent=st.full===1?"vol doosje":"volle doosjes";
+  const of=root.querySelector(".ofall");if(of){const t=st.full+(st.inOpen>0?1:0);of.textContent=`${t} ${t===1?"doosje":"doosjes"} in totaal`}
+  const b=root.querySelector(".bmain > .blister");if(b)b.setAttribute("aria-label",`${fNum(st.inOpen)} van ${st.box} pillen in het open doosje, plus ${st.full} volle doosjes`);
+}
+
+/* ---------- voorraad (structure) ---------- */
+function blankHTML(){
+  return `<div class="blank"><div class="art"><span></span><span></span><span></span></div>
+    <strong>${loaded?"Nog geen medicijnen":"Je medicijnen laden…"}</strong>
+    ${loaded?`<span>Voeg je eerste medicijn toe met hoeveel pillen je per dag neemt, hoeveel er in een doosje zitten en hoeveel je er nu hebt.</span><button type="button" class="btn primary" data-act="add">+ Medicijn toevoegen</button>`:""}</div>`;
+}
+function buildStock(){
+  refs={};
+  if(!meds.length){$("#summary").hidden=true;$("#stock-body").innerHTML=blankHTML();return}
+  $("#summary").hidden=false;
+  const cellPx=window.innerWidth<900?26:22;
+  $("#stock-body").innerHTML=`<div class="cards">${meds.map(m=>{
+    const maxFull=Math.min(12,Math.max(0,Math.ceil(Math.max(0,stockToday(m))/m.boxSize)-1));
+    const op=opDay(m);
+    return `<button type="button" class="card" data-id="${m.id}" aria-label="${esc(m.name)}: details">
+      <span class="card-top"><span class="med-name"><span class="dot" style="background:${m.color}"></span>${esc(m.name)}</span><span class="chip"></span></span>
+      ${blisterSkeleton(m,cellPx,maxFull)}
+      <dl class="facts">
+        <dt>Per dag</dt><dd>${fNum(m.perDay)}</dd>
+        <dt>Vandaag</dt><dd>${fNum(Math.max(0,stockToday(m)))}</dd>
+        <dt>Gekozen dag</dt><dd class="fut"></dd>
+        <dt>Op vanaf</dt><dd>${op===null?"—":fDate(addDays(today(),op))}</dd>
+      </dl></button>`}).join("")}</div>`;
+  document.querySelectorAll("#stock-body .card").forEach(c=>{refs[c.dataset.id]={card:c,chip:c.querySelector(".chip"),fut:c.querySelector(".fut")}});
+}
+function textStock(){
+  $("#stock-pill").textContent=selDays===0?"vandaag":fFixed(sel());
+  if(!meds.length)return;
+  let ok=0,boxes=0;
+  meds.forEach(m=>{
+    const r=refs[m.id];if(!r)return;
+    const s=status(m,selDays);
+    if(!s.empty)ok++;boxes+=s.need;
+    r.chip.className="chip "+s.chip[0];r.chip.textContent=s.chip[1];
+    r.fut.textContent=s.v<0?"−"+fNum(-s.v)+" tekort":fNum(s.v)+" pillen";
+    r.fut.classList.toggle("neg",s.empty);
+  });
+  $("#summary").innerHTML=`<b>${ok}/${meds.length}</b> genoeg · <b>${boxes}</b> ${boxes===1?"doosje":"doosjes"} nodig tot dan`;
+}
+
+/* ---------- grafieken (drawn every animation frame from `shown`) ---------- */
+function niceStep(r,c){const raw=r/c,p=Math.pow(10,Math.floor(Math.log10(raw||1))),f=raw/p;return(f<=1?1:f<=2?2:f<=5?5:10)*p}
+function niceDomain(lo,hi,count){const st=niceStep(hi-lo,count);lo=Math.floor(lo/st)*st;hi=Math.ceil(hi/st)*st;const t=[];for(let v=lo;v<=hi+1e-9;v+=st)t.push(Math.round(v*100)/100);return{lo,hi,ticks:t}}
+function fixedDomain(count){   // independent of the slider so nothing rescales while sliding
+  const hi=Math.max(1,...meds.map(m=>Math.max(0,stockToday(m))));
+  const goesNeg=meds.some(m=>stockF(m,MAXD)<0);
+  return niceDomain(goesNeg?-hi*.35:0,hi,count);
+}
+function noData(el){el.innerHTML=`<div class="blank"><span>${loaded?"Voeg een medicijn toe om je grafieken te zien.":"Laden…"}</span></div>`;el.dataset.empty="1"}
+function drawChart1(d){
+  const el=$("#chart1"),W=el.clientWidth,H=el.clientHeight;if(!W||!H)return;
+  if(!meds.length)return noData(el);
+  const {lo,hi,ticks}=fixedDomain(W<420?3:5);
+  const L=Math.min(130,Math.max(80,W*.28)),R=50,top=18,rowH=Math.min(56,(H-top-4)/meds.length);
+  const bh=Math.max(5,Math.min(16,rowH*.32)),x=v=>L+(Math.max(lo,Math.min(hi,v))-lo)/(hi-lo)*(W-L-R),maxCh=Math.floor(L/7);
+  let s=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Staafdiagram: voorraad per medicijn">`;
+  ticks.forEach(v=>s+=`<line class="grid" x1="${x(v)}" x2="${x(v)}" y1="${top-4}" y2="${top+meds.length*rowH}"/><text class="muted" x="${x(v)}" y="11" text-anchor="middle">${fNum(v)}</text>`);
+  s+=`<line class="zero" x1="${x(0)}" x2="${x(0)}" y1="${top-4}" y2="${top+meds.length*rowH}" stroke-width="1.5"/>`;
+  meds.forEach((m,i)=>{
+    const a=Math.max(0,stockToday(m)),b=stockF(m,d),yc=top+i*rowH+rowH/2;
+    const nm=m.name.length>maxCh?m.name.slice(0,maxCh-1)+"…":m.name;
+    s+=`<text x="${L-8}" y="${yc+4}" text-anchor="end">${esc(nm)}</text>`;
+    s+=`<rect x="${x(0)}" y="${yc-bh-1}" width="${Math.max(1,x(a)-x(0))}" height="${bh}" rx="3" fill="${m.color}" fill-opacity=".35"/>`;
+    s+=`<text class="muted" x="${x(a)+5}" y="${yc-bh/2+3}">${fNum(a)}</text>`;
+    const neg=b<0,x1=neg?x(b):x(0),w=Math.max(1,Math.abs(x(b)-x(0)));
+    s+=`<rect x="${x1}" y="${yc+1}" width="${w}" height="${bh}" rx="3" fill="${neg?"var(--bad)":m.color}"/>`;
+    s+=neg?`<text x="${Math.max(4,x(b)-5)}" y="${yc+bh/2+5}" text-anchor="${x(b)-5<30?"start":"end"}" style="fill:var(--bad);font-weight:700">−${fNum(-b)}</text>`
+          :`<text x="${x(b)+5}" y="${yc+bh/2+5}" style="font-weight:700">${fNum(b)}</text>`;
+  });
+  el.innerHTML=s+"</svg>";
+}
+function horizon(){
+  const ops=meds.map(opDay).filter(v=>v!==null);
+  return MAXD;
+}
+function drawChart2(d){
+  const el=$("#chart2"),W=el.clientWidth,H=el.clientHeight;if(!W||!H)return;
+  if(!meds.length)return noData(el);
+  const hz=horizon(),unit=hz<=63?"dag":hz<=245?"week":"maand",now=today();
+  const pts=[];
+  if(unit==="dag")for(let k=0;k<=hz;k++)pts.push(k);
+  else if(unit==="week")for(let k=0;k*7<=hz;k++)pts.push(k*7);
+  else for(let k=0;;k++){const dd=dayDiff(now,addMonths(now,k));if(dd>hz)break;pts.push(dd)}
+  const {lo,hi,ticks}=fixedDomain(H<200?3:5);
+  const L=40,R=8,top=20,B=22,n=meds.length,groupW=(W-L-R)/pts.length,pad=Math.min(6,groupW*.2),bw=(groupW-pad)/n;
+  const y=v=>top+(hi-Math.max(lo,Math.min(hi,v)))/(hi-lo)*(H-top-B),every=Math.ceil(40/groupW);
+  const xOfDay=dd=>{ // continuous x for the cursor
+    if(dd<=pts[0])return L+groupW/2;
+    for(let k=1;k<pts.length;k++)if(dd<=pts[k]){const f=(dd-pts[k-1])/(pts[k]-pts[k-1]);return L+(k-1+f)*groupW+groupW/2}
+    return L+(pts.length-1)*groupW+groupW/2;
+  };
+  let s=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Staafdiagram: verloop van de voorraad">`;
+  ticks.forEach(v=>s+=`<line class="grid" x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}"/><text class="muted" x="${L-5}" y="${y(v)+4}" text-anchor="end">${fNum(v)}</text>`);
+  s+=`<line class="zero" x1="${L}" x2="${W-R}" y1="${y(0)}" y2="${y(0)}" stroke-width="1.5"/>`;
+  pts.forEach((dd,k)=>{
+    const gx=L+k*groupW+pad/2,dt=addDays(now,dd),past=dd>d+1e-6;
+    meds.forEach((m,i)=>{
+      const v=stockF(m,dd),neg=v<0,y1=neg?y(0):y(v),h=Math.abs(y(v)-y(0));if(h<.5)return;
+      s+=`<rect x="${gx+i*bw}" y="${y1}" width="${Math.max(1.2,bw-(bw>4?1.2:0))}" height="${h}" rx="${bw>6?2:0}" fill="${neg?"var(--bad)":m.color}" fill-opacity="${past?.4:1}"><title>${esc(m.name)} · ${fDate(dt)}: ${fNum(v)}</title></rect>`;
+    });
+    if(k%every===0){
+      const lab=k===0?"nu":unit==="dag"?dt.getDate()+"/"+(dt.getMonth()+1):unit==="week"?dt.getDate()+" "+MON[dt.getMonth()]:MON[dt.getMonth()]+(dt.getMonth()===0?" ’"+String(dt.getFullYear()).slice(2):"");
+      s+=`<text class="muted" x="${gx+(groupW-pad)/2}" y="${H-6}" text-anchor="middle">${lab}</text>`;
+    }
+  });
+  const cx=xOfDay(Math.min(d,pts[pts.length-1])),beyond=d>pts[pts.length-1]+.5;
+  s+=`<line x1="${cx}" x2="${cx}" y1="${top-4}" y2="${H-B}" stroke="var(--accent)" stroke-width="2"/>`;
+  const sd=addDays(now,Math.round(d)),lab=(d<.5?"vandaag":`${sd.getDate()} ${MON[sd.getMonth()]}`)+(beyond?" →":"");
+  const tx=Math.max(L+24,Math.min(W-R-24,cx));
+  s+=`<rect x="${tx-30}" y="1" width="60" height="16" rx="8" fill="var(--accent)"/><text x="${tx}" y="13" text-anchor="middle" style="fill:var(--accent-ink);font-weight:700;font-size:10.5px">${lab}</text>`;
+  el.innerHTML=s+"</svg>";
+  el.dataset.unit=unit;
+}
+function textChart2(){
+  $("#c2-legend").innerHTML=meds.map(m=>`<span><i style="background:${m.color}"></i>${esc(m.name)}</span>`).join("");
+  if(!meds.length){$("#c2-title").textContent="Verloop";return}
+  const hz=horizon(),unit=hz<=63?"dag":hz<=245?"week":"maand";
+  $("#c2-title").textContent=`Verloop per ${unit} · tot ${fDate(addDays(today(),hz))}`;
+}
+
+/* ---------- kalender ---------- */
+let calKey="";
+function buildCalendar(force){
+  const first=calMonth,key=iso(first)+"|"+meds.map(m=>m.id+m.stock+m.perDay+m.stockDate+m.color).join(",");
+  if(!force&&key===calKey){markCalSel();return}
+  const grid=$("#cal-grid"),monthChanged=calKey.split("|")[0]!==iso(first);
+  calKey=key;
+  const now=today(),nowK=iso(now);
+  $("#cal-title").textContent=first.toLocaleDateString("nl-BE",{month:"long",year:"numeric"});
+  const offset=(first.getDay()+6)%7,start=addDays(first,-offset);
+  const daysIn=new Date(first.getFullYear(),first.getMonth()+1,0).getDate(),weeks=Math.ceil((offset+daysIn)/7);
+  grid.style.gridTemplateRows=`repeat(${weeks},minmax(0,1fr))`;
+  const base=meds.map(m=>Math.max(1,stockToday(m)));
+  const ops=meds.map(opDay),reo=ops.map(o=>o===null?null:o-7);
+  let g="";
+  for(let i=0;i<weeks*7;i++){
+    const dt=addDays(start,i),diff=dayDiff(now,dt),cls=["day"];
+    if(dt.getMonth()!==first.getMonth())cls.push("out");
+    const off=diff<0||diff>MAXD;if(off)cls.push("past");
+    if(iso(dt)===nowK)cls.push("today");
+    let flag="";
+    if(ops.includes(diff))flag=`<span class="flag" style="background:var(--bad)" title="op"></span>`;
+    else if(reo.includes(diff))flag=`<span class="flag" style="background:var(--warn)" title="doosje halen"></span>`;
+    let bars="";
+    if(!off&&meds.length)bars=`<span class="bars">${meds.map((m,j)=>{const v=stockF(m,diff);if(m.perDay>0&&v<m.perDay-1e-9)return `<i class="zero"></i>`;const p=Math.min(1,Math.max(0,v)/base[j]);return `<i style="height:${Math.max(8,p*100)}%;background:${m.color}"></i>`}).join("")}</span>`;
+    g+=`<button type="button" class="${cls.join(" ")}" data-d="${diff}"${off?' disabled tabindex="-1"':""} aria-label="${fFixed(dt)}"><span class="top"><span class="n">${dt.getDate()}</span>${flag}</span>${bars}</button>`;
+  }
+  grid.innerHTML=g;
+  if(monthChanged&&!RM){grid.classList.remove("swap");void grid.offsetWidth;grid.classList.add("swap")}
+  markCalSel();
+}
+function markCalSel(){
+  const prev=$("#cal-grid .day.sel");const want=$(`#cal-grid .day[data-d="${selDays}"]`);
+  if(prev===want)return;if(prev)prev.classList.remove("sel");if(want)want.classList.add("sel");
+}
+
+/* ---------- dag-detail ---------- */
+const RD=19,CIRC=2*Math.PI*RD;
+function buildDay(){
+  if(!meds.length){$("#dd-body").innerHTML=`<p class="note">${loaded?"Voeg een medicijn toe om per dag je voorraad te zien.":"Laden…"}</p>`;return}
+  $("#dd-body").innerHTML=`<p class="note" id="dd-note" style="margin-bottom:4px"></p><div class="dlist">${meds.map(m=>`
+    <div class="drow" data-id="${m.id}">
+      <svg width="48" height="48" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="${RD}" fill="none" stroke="var(--line)" stroke-width="7"/><circle class="arc" cx="24" cy="24" r="${RD}" fill="none" stroke="${m.color}" stroke-width="7" stroke-dasharray="0 ${CIRC}" transform="rotate(-90 24 24)"/><text class="pct" x="24" y="28" text-anchor="middle" style="font-size:10.5px;font-weight:700"></text></svg>
+      <span style="min-width:0"><span class="nm">${esc(m.name)}</span><span class="sub"></span></span>
+      <span class="num"><span class="val"></span><small>pillen</small></span>
+    </div>`).join("")}</div>`;
+}
+function textDay(){
+  const at=sel();
+  $("#dd-title").textContent=at.toLocaleDateString("nl-BE",{weekday:"long",day:"numeric",month:"long"});
+  $("#dd-sub").textContent=rel(selDays);
+  if(!meds.length)return;
+  const taken=meds.reduce((a,m)=>a+(stockF(m,selDays)>=m.perDay-1e-9?m.perDay:0),0);
+  const note=$("#dd-note");if(note)note.textContent=`Ring = deel van je voorraad van vandaag dat dan nog over is · die dag neem je ${fNum(taken)} ${taken===1?"pil":"pillen"}`;
+  meds.forEach(m=>{
+    const row=$(`.drow[data-id="${m.id}"]`);if(!row)return;
+    const s=status(m,selDays),sub=row.querySelector(".sub");
+    let t,bad=false;
+    if(s.empty){t=`Op · ${s.need} ${s.need===1?"doosje":"doosjes"} nodig`;bad=true}
+    else if(!(m.perDay>0))t="niet dagelijks";
+    else{t=`nog ${s.left} ${s.left===1?"dag":"dagen"} · ${fNum(m.perDay)}/dag`;bad=s.left<=7}
+    sub.textContent=t;sub.classList.toggle("bad",bad);
+    row.querySelector(".val").textContent=fNum(Math.max(0,s.v));
+  });
+}
+function drawDonuts(d){
+  meds.forEach(m=>{
+    const row=$(`.drow[data-id="${m.id}"]`);if(!row)return;
+    const v=Math.max(0,stockF(m,d)),f=Math.min(1,v/Math.max(1,stockToday(m)));
+    const arc=row.querySelector(".arc");
+    arc.setAttribute("stroke-dasharray",`${f*CIRC} ${CIRC}`);
+    arc.setAttribute("stroke",f<=0.0001?"var(--bad)":m.color);
+    row.querySelector(".pct").textContent=Math.round(f*100)+"%";
+  });
+}
+
+/* ---------- slider ---------- */
+function opsSorted(){return meds.map(m=>({m,d:opDay(m)})).filter(o=>o.d!==null&&o.d>=0&&o.d<=MAXD).sort((a,b)=>a.d-b.d)}
+function buildMarks(){
+  $("#ds-marks").innerHTML=opsSorted().map(o=>`<i style="left:${o.d/MAXD*100}%;background:${o.m.color}" title="${esc(o.m.name)}: op vanaf ${fDate(addDays(today(),o.d))}"></i>`).join("");
+}
+function buildRange(){
+  const sl=$("#day");sl.max=MAXD;$("#range").value=String(MAXD);
+  const now=today();
+  $("#ds-ends").innerHTML=[0,1,2,3,4].map(i=>{const d=Math.round(MAXD*i/4);if(!i)return "<span>vandaag</span>";const t=addDays(now,d);return `<span>${t.getDate()} ${MON[t.getMonth()]}${MAXD>200&&i===4?" ’"+String(t.getFullYear()).slice(2):""}</span>`}).join("");
+}
+function textSlider(){
+  $("#day").value=selDays;
+  $("#sel-date").textContent=fFixed(sel());
+  $("#sel-rel").textContent=rel(selDays);
+  $("#d-prev").disabled=selDays<=0;$("#d-next").disabled=selDays>=MAXD;
+  const nx=opsSorted().find(o=>o.d>selDays);
+  const b=$("#to-next");b.disabled=!nx;
+  b.title=nx?`${nx.m.name} is op vanaf ${fDate(addDays(today(),nx.d))}`:"Geen medicijn raakt op binnen het gekozen bereik";
+}
+
+/* ---------- animation loop ---------- */
+let running=false;
+function drawFrame(){
+  drawChart1(shown);drawChart2(shown);drawDonuts(shown);
+  meds.forEach(m=>{const r=refs[m.id];if(r)paintBlister(r.card,m,stockF(m,shown))});
+}
+function tick(){
+  const diff=selDays-shown;
+  if(Math.abs(diff)<0.02){shown=selDays;drawFrame();running=false;return}
+  shown+=diff*0.2+Math.sign(diff)*Math.min(Math.abs(diff),0.05);
+  drawFrame();requestAnimationFrame(tick);
+}
+function kick(){if(RM){shown=selDays;drawFrame();return}if(!running){running=true;requestAnimationFrame(tick)}}
+
+/* ---------- day changes ---------- */
+function setDay(d,fromCal){
+  selDays=Math.max(0,Math.min(MAXD,d));
+  try{localStorage.setItem("pillen.days",selDays)}catch(e){}
+  const mo=monthOf(sel());
+  if(iso(mo)!==iso(calMonth)&&!(fromCal&&false))calMonth=mo;
+  textSlider();textStock();textDay();buildCalendar(false);renderSheet();
+  kick();
+}
+function rebuildAll(){
+  buildRange();buildStock();buildDay();buildMarks();buildCalendar(true);textChart2();
+  textSlider();textStock();textDay();renderSheet();
+  shown=selDays;drawFrame();
+}
+
+/* ---------- sheet ---------- */
+function openSheet(s){sheet=s;renderSheet();$("#sheet-wrap").hidden=false;const f=$("#sheet input,#sheet .btn");if(f)f.focus()}
+function closeSheet(){sheet=null;$("#sheet-wrap").hidden=true}
+function renderSheet(){
+  if(!sheet)return;
+  const el=$("#sheet"),m=sheet.id?meds.find(x=>x.id===sheet.id):null;
+  if(sheet.id&&!m){closeSheet();return}
+  if(sheet.mode==="detail"){
+    const s=status(m,selDays),cur=Math.max(0,stockToday(m)),op=opDay(m);
+    const act=sheet.confirm
+      ?`<p class="note" style="color:var(--ink)">${esc(m.name)} definitief verwijderen?</p><div class="btns"><button type="button" class="btn danger" data-act="del-yes">Ja, verwijderen</button><button type="button" class="btn" data-act="del-no">Nee</button></div>`
+      :`<div class="btns"><button type="button" class="btn primary" data-act="refill">+1 doosje (${m.boxSize})</button><button type="button" class="btn" data-act="edit">Bewerken</button></div><button type="button" class="btn danger" data-act="del">Verwijderen</button>`;
+    el.innerHTML=`<div class="sheet-head"><span class="med-name" id="sheet-title"><span class="dot" style="background:${m.color}"></span>${esc(m.name)}</span><button type="button" class="close" data-act="close" aria-label="Sluiten">×</button></div>
+      <div class="detail-big"><div><b>${fNum(cur)}</b><span>vandaag</span></div><div><b${s.v<0?' style="color:var(--bad)"':""}>${s.v<0?"−"+fNum(-s.v):fNum(s.v)}</b><span>${selDays?fDate(sel()):"gekozen dag"}</span></div><div><b>${fNum(m.perDay)}</b><span>per dag</span></div></div>
+      <div id="sheet-blister">${blisterSkeleton(m,26,Math.min(12,Math.max(0,Math.ceil(cur/m.boxSize)-1)))}</div>
+      <p class="note">Op vanaf: <strong style="color:var(--ink)">${op===null?"—":fDate(addDays(today(),op))}</strong>${op!==null?` · doosje halen vóór ${fDate(addDays(today(),op-7))}`:""}</p>
+      <p class="err" id="sheet-err" hidden></p>${act}`;
+    paintBlister($("#sheet-blister"),m,cur);
+    return;
+  }
+  if(sheet.built===(m?m.id:"new"))return;   // keep typed values while the slider moves
+  sheet.built=m?m.id:"new";
+  const cur=m?Math.max(0,stockToday(m)):"";
+  el.innerHTML=`<form id="med-form" novalidate style="display:flex;flex-direction:column;gap:12px">
+    <div class="sheet-head"><h2 id="sheet-title">${m?"Medicijn bewerken":"Medicijn toevoegen"}</h2><button type="button" class="close" data-act="close" aria-label="Sluiten">×</button></div>
+    <div class="field"><label for="f-name">Naam</label><input type="text" id="f-name" autocomplete="off" value="${m?esc(m.name):""}" placeholder="bv. Vitamine D"></div>
+    <div class="row2">
+      <div class="field"><label for="f-perday">Pillen per dag</label><input type="number" id="f-perday" min="0" step="0.5" inputmode="decimal" value="${m?m.perDay:""}" placeholder="1"></div>
+      <div class="field"><label for="f-box">Per doosje</label><input type="number" id="f-box" min="1" step="1" inputmode="numeric" value="${m?m.boxSize:""}" placeholder="28"></div>
+    </div>
+    <div class="field"><label for="f-stock">Pillen die ik nu heb</label><input type="number" id="f-stock" min="0" step="0.5" inputmode="decimal" value="${m?Math.round(cur*2)/2:""}" placeholder="56"><small>Alle doosjes samen, ook het aangebroken doosje.</small></div>
+    <div class="field"><span class="lbl">Kleur</span><div class="swatches">${PALETTE.map(c=>`<button type="button" style="background:${c}" aria-label="Kleur" aria-pressed="${c===sheet.color}" data-c="${c}"></button>`).join("")}</div></div>
+    <p class="err" id="sheet-err" hidden></p>
+    <div class="btns"><button type="submit" class="btn primary" id="f-submit">${m?"Opslaan":"Toevoegen"}</button><button type="button" class="btn" data-act="close">Annuleren</button></div>
+  </form>`;
+}
+function sheetErr(msg){const e=$("#sheet-err");if(e){e.textContent=msg;e.hidden=false}}
+function newColor(){const used=meds.map(m=>m.color);return PALETTE.find(c=>!used.includes(c))||PALETTE[meds.length%PALETTE.length]}
+function openAdd(){openSheet({mode:"form",id:null,color:newColor()})}
+
+$("#sheet-wrap").addEventListener("click",async e=>{
+  if(e.target.id==="sheet-wrap")return closeSheet();
+  const sw=e.target.closest("[data-c]");
+  if(sw&&sheet){sheet.color=sw.dataset.c;document.querySelectorAll("#sheet [data-c]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.c===sheet.color));return}
+  const b=e.target.closest("[data-act]");if(!b||!sheet)return;
+  const act=b.dataset.act,m=meds.find(x=>x.id===sheet.id);
+  if(act==="close")return closeSheet();
+  if(act==="edit")return openSheet({mode:"form",id:m.id,color:m.color});
+  if(act==="del"){sheet.confirm=true;return renderSheet()}
+  if(act==="del-no"){sheet.confirm=false;return renderSheet()}
+  if(act==="del-yes"){b.disabled=true;try{await backend.remove(m.id);closeSheet()}catch(x){b.disabled=false;sheetErr("Verwijderen lukte niet. Probeer opnieuw.")}return}
+  if(act==="refill"){
+    b.disabled=true;
+    const upd=Object.assign({},m,{stock:Math.max(0,stockToday(m))+m.boxSize,stockDate:iso(today())});
+    try{await backend.save(upd)}catch(x){sheetErr("Opslaan lukte niet. Controleer je verbinding.")}
+    b.disabled=false;
+  }
+});
+$("#sheet-wrap").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const num=id=>parseFloat(String($(id).value).replace(",","."));
+  const name=$("#f-name").value.trim(),perDay=num("#f-perday"),boxSize=parseInt($("#f-box").value,10),stock=num("#f-stock");
+  let msg="";
+  if(!name)msg="Geef het medicijn een naam.";
+  else if(!(perDay>=0))msg="Vul in hoeveel pillen je per dag neemt.";
+  else if(!(boxSize>=1))msg="Vul in hoeveel pillen er in één doosje zitten.";
+  else if(!(stock>=0))msg="Vul in hoeveel pillen je nu hebt.";
+  if(msg)return sheetErr(msg);
+  if(!backend)return sheetErr("Je gegevens zijn nog aan het laden. Probeer het zo opnieuw.");
+  const old=meds.find(m=>m.id===sheet.id);
+  const med={id:old?old.id:("m"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)),kind:"med",name,perDay,boxSize,stock,stockDate:iso(today()),color:sheet.color,createdAt:old?old.createdAt:Date.now()};
+  const btn=$("#f-submit");btn.disabled=true;
+  try{await backend.save(med);if(old)openSheet({mode:"detail",id:med.id});else closeSheet()}
+  catch(x){btn.disabled=false;sheetErr(x&&x.code==="quota_exceeded"?"De opslag is vol. Verwijder eerst een medicijn.":"Opslaan lukte niet. Controleer je verbinding en probeer opnieuw.")}
+});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&sheet)closeSheet()});
+
+/* ---------- tabs + resize ---------- */
+function setTab(id){
+  tab=id;
+  document.querySelectorAll(".panel").forEach(p=>p.classList.toggle("active",p.id===id));
+  document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===id));
+  $("#add-fab").hidden=id!=="p-stock";
+  requestAnimationFrame(()=>{drawChart1(shown);drawChart2(shown)});
+}
+let raf=0;
+const ro=new ResizeObserver(()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{drawChart1(shown);drawChart2(shown)})});
+ro.observe($("#chart1"));ro.observe($("#chart2"));
+let wasNarrow=window.innerWidth<900;
+window.addEventListener("resize",()=>{const n=window.innerWidth<900;if(n!==wasNarrow){wasNarrow=n;buildStock();textStock();drawFrame()}});
+
+/* ---------- opslag ---------- */
+function setStatus(t){$("#status").textContent=t}
+function localBackend(note){
+  const KEY="pillen.meds";let ok=true;
+  try{meds=JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){ok=false;meds=[]}
+  const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(meds))}catch(e){}};
+  setStatus(ok?note:"Wordt in deze weergave niet bewaard");loaded=true;rebuildAll();
+  return{
+    save:async m=>{const i=meds.findIndex(x=>x.id===m.id);if(i>=0)meds[i]=m;else meds.push(m);persist();rebuildAll()},
+    remove:async id=>{meds=meds.filter(x=>x.id!==id);persist();rebuildAll()}
+  };
+}
+async function initStorage(){
+  if(!(window.claude&&window.claude.use)){backend=localBackend("Bewaard in deze browser");return}
+  let db=null,user=null;
+  try{[db,user]=await Promise.all([window.claude.use("db"),window.claude.use("user")])}catch(e){}
+  const uid=user?await user.id().catch(()=>null):null;
+  if(!db||!uid){backend=localBackend("Bewaard in deze browser");return}
+  const col=db.collection("data/users/"+uid);
+  const timer=setTimeout(()=>setStatus(loaded?"Mogelijk niet up-to-date":"Je gegevens zijn nog niet bereikbaar…"),10000);
+  col.onSnapshot(snap=>{
+    meds=snap.docs.map(d=>Object.assign({id:d.id},d.data())).filter(m=>m.kind==="med").sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
+    loaded=true;
+    if(!snap.metadata.fromCache){clearTimeout(timer);setStatus("Bewaard in je account · privé")}
+    rebuildAll();
+  },()=>{clearTimeout(timer);loaded=true;setStatus("Kan je gegevens niet laden");rebuildAll()});
+  backend={save:m=>{const {id,...body}=m;return col.doc(id).set(body)},remove:id=>col.doc(id).delete()};
+}
+
+/* ---------- events ---------- */
+$("#day").addEventListener("input",e=>setDay(parseInt(e.target.value,10)));
+$("#range").addEventListener("change",e=>{
+  MAXD=parseInt(e.target.value,10);try{localStorage.setItem("pillen.range",MAXD)}catch(x){}
+  if(selDays>MAXD){selDays=MAXD;try{localStorage.setItem("pillen.days",selDays)}catch(x){}calMonth=monthOf(sel())}
+  rebuildAll();
+});
+$("#d-prev").addEventListener("click",()=>setDay(selDays-1));
+$("#d-next").addEventListener("click",()=>setDay(selDays+1));
+$("#to-today").addEventListener("click",()=>setDay(0));
+$("#to-next").addEventListener("click",()=>{const nx=opsSorted().find(o=>o.d>selDays);if(nx)setDay(nx.d)});
+$("#cal-prev").addEventListener("click",()=>{calMonth=new Date(calMonth.getFullYear(),calMonth.getMonth()-1,1,12);buildCalendar(true)});
+$("#cal-next").addEventListener("click",()=>{calMonth=new Date(calMonth.getFullYear(),calMonth.getMonth()+1,1,12);buildCalendar(true)});
+$("#cal-grid").addEventListener("click",e=>{const b=e.target.closest(".day");if(!b||b.disabled)return;setDay(parseInt(b.dataset.d,10),true)});
+$("#add-top").addEventListener("click",openAdd);
+$("#add-fab").addEventListener("click",openAdd);
+$("#stock-body").addEventListener("click",e=>{
+  if(e.target.closest("[data-act=add]"))return openAdd();
+  const c=e.target.closest(".card");if(c)openSheet({mode:"detail",id:c.dataset.id});
+});
+document.querySelectorAll("nav.tabs button").forEach(b=>b.addEventListener("click",()=>setTab(b.dataset.tab)));
+
+setTab("p-stock");rebuildAll();initStorage();
+})();
+</script>
+</body>
+</html>
