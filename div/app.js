@@ -36,6 +36,8 @@ const gone = () => {
 }
 const fits = s => d.choices.includes(s)
 const isBooked = s => booked().includes(s.slice(0,16))
+// A booking is written without the zone of the appointment.
+const periodOf = s => d.periods.find(p => p.slot.slice(0,16) === s.slice(0,16))
 const upcoming = () => booked().filter(s => dayOf(s) >= today()).sort()
 // The green plus puts bookings in the owner's own calendar.
 const adding = n => (n === 1 ? 'Deze afspraak' : 'Deze '+n+' afspraken')+' in uw agenda zetten'
@@ -261,18 +263,22 @@ function renderDay(slots) {
     // Touch times to book them, and to see when the last one came. What is gone only tells when it came and went,
     // and does so right away on a day with nothing else.
     picks = view === 'own' ? [] : picks.filter(s => open.includes(s))
-    if (view === 'own') opened = undefined
+    if (view === 'own') opened = open.includes(opened) ? opened : undefined
     else if (!lost.concat(picks).includes(opened)) opened = picks.at(-1) || (open.length ? undefined : lost[0])
-    const row = (s,type,text) => '<li class="'+type+'">'+(view === 'own' ? '<strong>'+timeOf(s)+'</strong><span>'+text+'</span>' : '<button data-time="'+s+'" aria-label="'+timeOf(s)+' '+text+'">'+timeOf(s)+'</button>')+'</li>'
-    const p = opened && d.periods.find(p => p.slot === opened)
+    const row = (s,type,text) => '<li class="'+type+'"><button data-time="'+s+'" aria-label="'+timeOf(s)+' '+text+'">'+timeOf(s)+'</button></li>'
+    const p = opened && periodOf(opened), order = view === 'own' && opened && (d.config.orders || []).find(o => o.slots.includes(opened))
     const fresh = put('#day','<h2>'+long(chosen)+'</h2><ul>'+open.map(s => view === 'own' ? row(s,'own','geboekt') : fits(s) ? row(s,'fit','past bij u') : row(s,'other','past niet')).join('')
       +lost.map(s => row(s,'gone','al weg')).join('')+'</ul>'
-      +'<div class="foot"><div id="story"></div><div id="order"></div></div>'+(view === 'own' ? '<a class="add" href="agenda/'+chosen+'.ics" title="'+adding(open.length)+'" aria-label="'+adding(open.length)+'"></a>' : ''))
+      +'<div class="foot"><div id="story"></div><div id="order"></div></div>')
     for (const b of card.querySelectorAll('[data-time]')) b.setAttribute('aria-pressed',picks.includes(b.dataset.time) || b.dataset.time === opened)
-    tell('#order',d.booking && picks.length ? '<button class="book" data-book="'+picks.join(' ')+'">'+(picks.length > 1 ? 'Boek deze '+picks.length : 'Boek afspraak')+'</button>' : '',fresh)
+    tell('#order',view === 'own' ? '<a class="add" href="agenda/'+chosen+'.ics" title="'+adding(open.length)+'" aria-label="'+adding(open.length)+'"></a>'
+      : d.booking && picks.length ? '<button class="book" data-book="'+picks.join(' ')+'">'+(picks.length > 1 ? 'Boek deze '+picks.length : 'Boek afspraak')+'</button>' : '',fresh)
+    // Of a booking: when it became available, and when it was booked.
+    const known = [p && !p.cut && 'Beschikbaar '+brief(p.first),order && 'Geboekt '+brief(order.at)].filter(Boolean)
     // One short line: since when, or from when until when. After more than a day the dates are enough; the log has the hours.
     const date = t => brief(t).slice(0,-6)
-    tell('#story',!p ? '' : '<button class="story'+(p.gone ? ' lost' : '')+'" data-log="'+opened+'" title="Tonen in het logboek">'
+    tell('#story',view === 'own' ? known.length ? '<button class="story" data-log="'+opened+'" title="Tonen in het logboek">'+known.join('<br>')+'</button>' : ''
+      : !p ? '' : '<button class="story'+(p.gone ? ' lost' : '')+'" data-log="'+opened+'" title="Tonen in het logboek">'
       +(!p.gone ? p.cut ? 'Al langer' : 'Sinds <b>'+brief(p.first)+'</b>'
         : p.cut ? 'Tot <b>'+brief(p.gone)+'</b>'
         : '<b>'+(p.gone-p.first < 86400 ? brief(p.first)+'–'+hour(p.gone) : date(p.first)+' – '+date(p.gone))+'</b>')+'</button>',fresh)
@@ -315,12 +321,17 @@ function show(next, day=chosen) {
   render()
 }
 
+// The shop of this phone; a computer has none.
+const shop = /iPhone|iPad/.test(navigator.userAgent) ? 'https://apps.apple.com/app/id1625396347' : /Android/.test(navigator.userAgent) && 'https://play.google.com/store/apps/details?id=io.heckel.ntfy'
 function renderSwitches() {
   const a = d.config.alerts || {}
   $('#alerts').setAttribute('aria-checked',!!a.on)
   $('#auto').setAttribute('aria-checked',!!d.config.auto)
   const text = {
-    alerts:a.on && '<ol><li>Zet de gratis app <strong>ntfy</strong> op uw telefoon.</li><li>Tik daar op + en vul deze geheime naam in:<code>'+esc(a.topic)+'</code></li></ol><button data-trial>Stuur een proefbericht</button> ',
+    alerts:a.on && '<ol><li>Zet de gratis app '+(shop ? '<a href="'+shop+'" target="_blank" rel="noopener noreferrer">ntfy</a>' : '<strong>ntfy</strong>')+' op uw telefoon en sta meldingen toe.</li>'
+      +'<li>Kopieer uw geheime naam.<div class="secret"><code>'+esc(a.topic)+'</code><button data-copy="'+esc(a.topic)+'">Kopieer</button></div></li>'
+      +'<li>Tik in ntfy op <strong>+</strong>, plak de naam en tik op <strong>Subscribe</strong>. Laat “Use another server” uit.</li>'
+      +'<li>Kom terug en test het.</li></ol><button data-trial>Stuur een proefbericht</button> ',
     auto:d.config.auto && '<p>Automatisch boeken werkt nog niet. '+(!d.form ? 'Zodra er iets beschikbaar is, openen we één keer het formulier van DIV om te zien wat het vraagt. Er wordt niets verstuurd.' : d.form.captcha ? 'DIV controleert of een mens het formulier invult.' : 'Het formulier van DIV is al bekeken.')+'</p>',
   }[help]
   $('#help').hidden = !text
@@ -393,11 +404,11 @@ function renderLog() {
     if (p.gone && !isBooked(p.slot)) at(p.gone).left.push(p)
   }
   for (const o of d.config.orders || []) at(o.at).booked = o.slots.map(slot => ({slot}))
-  const found = hit && d.periods.find(p => p.slot === hit), rows = []
+  const found = hit && periodOf(hit), same = p => !!hit && p.slot.slice(0,16) === hit.slice(0,16), rows = []
   for (const e of [...log.values()].sort((a,b) => b.at-a.at)) {
     const add = (kind,more) => rows.push({at:e.at,day:dateOf(e.at),kind,...more})
     if (e.left.length) add('gone',{list:e.left,hit:!!found && found.gone === e.at})
-    if (e.booked) add('own',{list:e.booked})
+    if (e.booked) add('own',{list:e.booked,hit:e.booked.some(same)})
     if (e.came.length) add(e.came.some(p => p.fit) ? 'fit' : 'other',{list:e.came,hit:found?.first === e.at})
     if (e.left.length || e.booked || e.came.length) continue
     // Looks without news become one line.
@@ -410,8 +421,8 @@ function renderLog() {
     const days = {}
     for (const p of [...r.list].sort((a,b) => a.slot < b.slot ? -1 : 1)) (days[dayOf(p.slot)] ||= []).push(p)
     return Object.entries(days).map(([day,list]) => {
-      const some = list.length > 8 && !list.some(p => p === found) ? list.slice(0,7) : list
-      return '<span class="when">'+words(day,{weekday:'short',day:'numeric',month:'short',year:year(day)}).replaceAll('.','')+some.map(p => '<i class="'+(['gone','own'].includes(r.kind) ? r.kind : p.fit ? 'fit' : 'other')+(p === found ? ' hit' : '')+'">'+timeOf(p.slot)+'</i>').join('')+(some.length < list.length ? ' +'+(list.length-some.length) : '')+'</span>'
+      const some = list.length > 8 && !list.some(same) ? list.slice(0,7) : list
+      return '<span class="when">'+words(day,{weekday:'short',day:'numeric',month:'short',year:year(day)}).replaceAll('.','')+some.map(p => '<i class="'+(['gone','own'].includes(r.kind) ? r.kind : p.fit ? 'fit' : 'other')+(r.hit && same(p) ? ' hit' : '')+'">'+timeOf(p.slot)+'</i>').join('')+(some.length < list.length ? ' +'+(list.length-some.length) : '')+'</span>'
     }).join('')
   }
   const text = r => r.kind === 'seen' ? '<b>'+(r.n > 1 ? r.n+' keer gekeken' : 'Gekeken')+'</b>'
@@ -493,7 +504,8 @@ document.onclick = async e => {
   if (x.whole !== undefined) { whole = true; renderLog() }
   if (b.id === 'alerts') { help = a.on ? '' : 'alerts'; change(c => ({action:'alerts',on:!c.alerts?.on})) }
   if (b.id === 'auto') { help = d.config.auto ? '' : 'auto'; change(c => ({action:'auto',on:!c.auto})) }
-  if (x.trial !== undefined) change(() => ({action:'alerts',on:true}),'Het proefbericht komt eraan')
+  if (x.copy) navigator.clipboard.writeText(x.copy).then(() => toast('Gekopieerd'),() => toast('Houd uw vinger op de naam om ze te kopiëren.',true))
+  if (x.trial !== undefined) change(() => ({action:'alerts',on:true,trial:true}),'Het proefbericht komt eraan')
   if (x.close !== undefined) { help = ''; renderSwitches() }
   if (b.id.startsWith('kind-')) { kind = b.id.slice(5); renderConditions() }
   if (x.weekday) {

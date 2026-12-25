@@ -1,5 +1,6 @@
 // Stand-in for the server, so the real dashboard can be tried on a static page.
-// The times are invented. Changes stay in this browser; nothing is sent or booked.
+// The times are invented. Changes stay in this browser and nothing is booked.
+// Only the trial message is real: it goes to ntfy when one asks for it, under a name made up for this browser.
 (() => {
 const KEY = 'div-demo-3', ZONE = 'Europe/Brussels', HOUR = 3600, HOURS = 480
 const AGENDA = 'https://agenda.appoint.be/e/aHN0UVJrME14VXRZZjhHUXhFQzBIUWEvRkQyNEtvQ0dxbEgzdW84TkNqK2RtdmhXa2tPd0g4bTZIcWlvUDR6VzRIdHg2anZiY1JBK2xaRTNVZTlGY2tWWWZUZWtiR0RY'
@@ -31,8 +32,9 @@ const full = ['?onbeschikbaar','?volboekt'].includes(location.search)
 const booked = now => [plus(monday(now),-7)+'T15:00',plus(monday(now),-7)+'T15:10',plus(monday(now),3)+'T15:30']
 // What one books here is forgotten when the page is loaded again, so it can be tried again.
 const mine = []
+const made = now => Date.parse(slot(plus(local(now).slice(0,10),-6),'14:20'))/1000
 const settings = () => {
-  const orders = [{at:Date.parse(slot(plus(local(Date.now()/1000).slice(0,10),-6),'14:20'))/1000, slots:booked()}, ...mine]
+  const orders = [{at:made(Date.now()/1000), slots:booked()}, ...mine]
   return {...START, ...JSON.parse(localStorage.getItem(KEY)), bookings:orders.flatMap(o => o.slots).sort(), orders}
 }
 
@@ -80,7 +82,7 @@ function select(slots, c, now) {
 }
 
 // Twenty days of invented hourly checks, counted back from now.
-function checks(now, booked=false) {
+function checks(now, empty=false) {
   const last = Math.floor((now-1020)/HOUR)*HOUR+1020
   const first = monday(now)
   const dates = [...Array(14)].map((_,n) => plus(first,n))
@@ -91,14 +93,16 @@ function checks(now, booked=false) {
     [3,'09:30',44,41],[3,'14:40',9,-1],[3,'15:00',9,-1],[3,'15:10',7,-1],[3,'15:20',7,3],
     [7,'15:00',30,26],[7,'15:10',30,25]]
   // With nothing left it all went a while ago.
-  const shift = booked ? 136 : 0, rows = []
+  const shift = empty ? 136 : 0, rows = []
+  // The first bookings were there for a few hours before they were booked.
+  const early = booked(now).map(s => slot(s.slice(0,10),s.slice(11))), days = [...Array(7)].map((_,n) => plus(first,n-7)).concat(dates)
   for (let ago=HOURS-1; ago>=0; ago--) {
     const row = {at:last-ago*HOUR, status:'ok', seconds:+(3.4+ago%7/5).toFixed(2), trace:['0.6s document HTTP 200']}
     rows.push(row)
-    if ([38,131,132,133,260].includes(ago)) { row.status = 'agenda TimeoutError'; row.seconds = 41.2; continue }
-    const observed = plan.filter(p => p[2]+shift >= ago && p[3]+shift < ago).map(p => slot(dates[p[0]],p[1])).sort()
+    if ([38,121,122,123,260].includes(ago)) { row.status = 'agenda TimeoutError'; row.seconds = 41.2; continue }
+    const observed = plan.filter(p => p[2]+shift >= ago && p[3]+shift < ago).map(p => slot(dates[p[0]],p[1])).concat(row.at > made(now)-3*HOUR && row.at <= made(now) ? early : []).sort()
     row.trace.push('2.6s klik Ga naar de eerst mogelijke afspraak', observed.length ? '3.4s '+observed.length+' vrij' : '3.4s melding: volledig volboekt')
-    Object.assign(row, {observed, coverage:observed.length ? dates : [], full:!observed.length, matches:select(observed,START,row.at), revision:0})
+    Object.assign(row, {observed, coverage:observed.length ? days : [], full:!observed.length, matches:select(observed,START,row.at), revision:0})
   }
   return rows
 }
@@ -158,17 +162,19 @@ function save(data) {
   if (data.action === 'settings') {
     for (const k of ['days','reserve','preferred','daily','weekly','looks','start','end']) c[k] = data[k]
     if (!valid(c)) return 400
-  } else if (data.action === 'alerts') c.alerts = {on:data.on, topic:'jouw-naam-komt-hier'}
+  } else if (data.action === 'alerts') c.alerts = {on:data.on, topic:/^div-demo-/.test(c.alerts?.topic) ? c.alerts.topic : 'div-demo-'+[...crypto.getRandomValues(new Uint8Array(6))].map(n => n.toString(16).padStart(2,'0')).join('')}
   else if (data.action === 'auto') c.auto = data.on
   else return 400
   c.revision = data.revision+1
   localStorage.setItem(KEY, JSON.stringify(c))
   return 200
 }
+const send = window.fetch
 window.fetch = async (url, options={}) => {
   const answer = (body, status=200) => new Response(JSON.stringify(body), {status, headers:{'Content-Type':'application/json'}})
   if (options.method !== 'POST') return answer(info())
-  const status = save(JSON.parse(options.body))
+  const data = JSON.parse(options.body), status = save(data)
+  if (data.trial && status === 200 && !(await send('https://ntfy.sh/'+settings().alerts.topic,{method:'POST',body:'DIV Alken (demo): de berichten werken.'})).ok) throw Error()
   return answer(status === 200 && options.body.includes('"book"') ? {note:'Geboekt (demo, niet echt)'} : {}, status)
 }
 // The same file as agenda.calendar(). The ready made files only know the first bookings.

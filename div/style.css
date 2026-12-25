@@ -23,11 +23,9 @@ h1 em{font-style:normal}.say-own{color:#1d7d4c}.say-fit{color:#d2600a}.say-other
 .title{display:flex;align-items:center;justify-content:center;gap:12px;min-height:78px;transition:margin-bottom var(--slow)}.hint .title{margin-bottom:20px}
 .add{flex:none;position:relative;width:40px;height:40px;border-radius:50%;background:linear-gradient(140deg,#2a9a61,#1d7d4c);box-shadow:0 5px 14px rgba(29,125,76,.32);animation:appear var(--slow)}.add:hover{background:#186a40}.add[hidden]{display:none}
 .add::before,.add::after{content:"";position:absolute;inset:calc(50% - 1.5px) 11px;border-radius:2px;background:#fff}.add::after{transform:rotate(90deg)}
-#day .add{position:absolute;right:12px;bottom:12px}
 .add small{position:absolute;top:calc(100% + 1px);right:16px;display:flex;align-items:flex-end;gap:4px;color:#1d7d4c;font-size:13.5px;font-weight:500;line-height:1.2;white-space:nowrap;transform:rotate(-2deg);transform-origin:100% 0;transition:opacity var(--slow)}body:not(.hint) .add small{opacity:0;pointer-events:none}
 .long small{top:calc(100% + 13px)}.hint .title:has(.long){margin-bottom:32px}
-/* The same button to book what fits, in orange. The title gets small enough to stay beside it. */
-.add.fit{background:linear-gradient(140deg,#f59a3c,#e0700f);box-shadow:0 5px 14px rgba(224,112,15,.34)}.add.fit:hover{background:#cc640b}.add.fit small{color:#c65a09}
+/* The title gets small enough to stay beside the button that books what fits. */
 h1:has(.say-fit){font-size:clamp(21px,(100vw - 84px)/10.9,56px)}
 /* To book the times that were touched: green, like everything that is booked. */
 .book{display:inline-flex;align-items:center;justify-content:center;min-height:44px;border-radius:22px;background:linear-gradient(140deg,#2a9a61,#1d7d4c);color:#fff;font-weight:600;white-space:nowrap;box-shadow:0 5px 14px rgba(29,125,76,.32)}.book:hover{background:#186a40}
@@ -109,24 +107,23 @@ body:not(.none) .legend .seen,.none .legend :is(.fit,.other){display:none}
 #day li:not(.gone) [aria-pressed=true]{background:#c6ebd4}
 #day .gone button{padding:0 9px;border-radius:9px;background:var(--c);color:var(--t);font-size:19px}#day .gone [aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--t)}
 /* What is known about a time on the left, the button to book it on the right. */
-.foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}.foot:not(:has(button:not(.out))){margin:0}
-#story{position:relative;flex:1 0 auto}#order{position:relative;max-width:100%;margin-left:auto}#order .book{width:144px;gap:7px;padding:0;font-size:15px}.foot .out{position:absolute;inset:0 0 auto;pointer-events:none}#order .out{left:auto}
+.foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}.foot:not(:has(:is(button,a):not(.out))){margin:0}.booked .foot{margin-top:-2px}
+#story{position:relative;flex:1 0 auto}#order{position:relative;max-width:100%;margin-left:auto}#order .add{display:block}#order .book{width:144px;gap:7px;padding:0;font-size:15px}.foot .out{position:absolute;inset:0 0 auto;pointer-events:none}#order .out{left:auto}
 .story{min-height:44px;color:var(--mute);font-size:16px;text-align:left;white-space:nowrap}.story b{color:var(--ink);font-weight:600}.lost b{color:#a5352b}.story::after{content:"↓";content:"↓"/"";margin-left:5px}.story:hover b{text-decoration:underline}
 /* Since when a time is there is only an extra. */
-.story:not(.lost){color:rgba(75,87,121,.75);font-size:13px}.story:not(.lost) b{color:inherit;font-weight:500}
+.story:not(.lost){color:rgba(75,87,121,.75);font-size:13px}.story:not(.lost) b{color:inherit;font-weight:500}.booked .story{display:block;min-height:40px;line-height:18px}
 #day h2::first-letter{text-transform:uppercase}
 /* Fixed columns, so every kind of time lines up. */
 #day ul{display:grid;grid-template-columns:repeat(auto-fill,82px);gap:6px 24px;margin:5px -12px 0;padding:3px 12px}
-#day strong{font-size:21px;font-weight:500;letter-spacing:-.02em}/* The colour tells it already; a screen reader needs the word. */
-#day li span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .switches{display:grid;gap:8px}
 .switches button{display:flex;align-items:center;gap:10px;min-height:54px;padding:8px 16px;text-align:left;border-radius:14px;font-weight:500}
 .switches span{flex:1}.switches span{line-height:1.25}.switches small{display:block;font-size:14px;font-weight:400;color:var(--mute)}
 .switches i{flex:none;width:44px;height:26px;border-radius:13px;background:#a4afce;position:relative;transition:background .2s}
 .switches i::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .2s}
 .switches [aria-checked=true] i{background:var(--blue)}.switches [aria-checked=true] i::after{transform:translateX(18px)}
-#help{padding:16px;background:#fff}#help>*+*{margin-top:12px}#help ol{padding-left:20px}#help li+li{margin-top:6px}
-code{display:block;margin-top:6px;padding:9px 12px;background:var(--well);border-radius:9px;font-size:15px;user-select:all;overflow-wrap:anywhere}
+#help{padding:16px;background:#fff}#help>*+*{margin-top:12px}#help ol{padding-left:22px}#help li+li{margin-top:12px}#help li::marker{font-weight:600}
+#help a{color:var(--cool);font-weight:600}.secret{display:flex;gap:8px;margin-top:8px}.secret code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.secret button{flex:none;padding:0 16px;border-radius:9px;background:var(--cool);color:#fff;font-weight:600}
+code{display:block;padding:9px 12px;background:var(--well);border-radius:9px;font-size:15px;user-select:all;overflow-wrap:anywhere}
 form button,[data-trial]{min-height:48px;padding:0 20px;border-radius:12px;background:var(--ink);color:#fff;font-weight:600}
 form button:hover,[data-trial]:hover{background:#26356a}
 .more{margin:auto auto 0;padding:10px 14px 4px;color:var(--mute);font-weight:500;text-decoration:none}.more::after{content:"↓";margin-left:8px}.more:hover{color:var(--ink)}
