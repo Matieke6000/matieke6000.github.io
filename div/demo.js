@@ -169,7 +169,7 @@ window.fetch = async (url, options={}) => {
   const answer = (body, status=200) => new Response(JSON.stringify(body), {status, headers:{'Content-Type':'application/json'}})
   if (options.method !== 'POST') return answer(info())
   const status = save(JSON.parse(options.body))
-  return answer({}, status)
+  return answer(status === 200 && options.body.includes('"book"') ? {note:'Geboekt (demo, niet echt)'} : {}, status)
 }
 // The same file as agenda.calendar(). The ready made files only know the first bookings.
 function calendar(slots, stamp=Date.now()) {
@@ -187,7 +187,7 @@ addEventListener('click',e => {
   link.href = 'data:text/calendar;charset=utf-8,'+encodeURIComponent(calendar(settings().bookings.filter(s => later ? s.slice(0,10) >= day : s.startsWith(day))))
   if (matchMedia('(hover:hover)').matches) link.download = 'div-alken.ics'
 },true)
-// The hint comes back on every visit, so it can be tried again.
-localStorage.removeItem('div-hint')
+// The hints come back on every visit, so they can be tried again.
+for (const key of ['div-hint','div-hint-boek']) localStorage.removeItem(key)
 window.demo = {booked, calendar, select, summary, checks, info, valid}
 })()

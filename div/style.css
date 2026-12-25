@@ -20,22 +20,18 @@ h1{font-size:clamp(33px,4.6vw,56px);font-weight:500;letter-spacing:-.035em;line-
 /* The same hues as the blocks, dark enough to read as text. */
 h1 em{font-style:normal}.say-own{color:#1d7d4c}.say-fit{color:#d2600a}.say-other{color:#947000}.say-none{color:#c93028}.say-seen{color:var(--cool);font-weight:600;text-decoration:none}.say-seen:hover{text-decoration:underline}
 /* Room for two lines, so nothing below moves when the title changes. */
-.title{display:flex;align-items:center;justify-content:center;gap:5px 12px;min-height:85px;transition:margin-bottom var(--slow)}.hint .title{margin-bottom:20px}
+.title{display:flex;align-items:center;justify-content:center;gap:12px;min-height:78px;transition:margin-bottom var(--slow)}.hint .title{margin-bottom:20px}
 .add{flex:none;position:relative;width:40px;height:40px;border-radius:50%;background:linear-gradient(140deg,#2a9a61,#1d7d4c);box-shadow:0 5px 14px rgba(29,125,76,.32);animation:appear var(--slow)}.add:hover{background:#186a40}.add[hidden]{display:none}
 .add::before,.add::after{content:"";position:absolute;inset:calc(50% - 1.5px) 11px;border-radius:2px;background:#fff}.add::after{transform:rotate(90deg)}
 #day .add{position:absolute;right:12px;bottom:12px}
 .add small{position:absolute;top:calc(100% + 1px);right:16px;display:flex;align-items:flex-end;gap:4px;color:#1d7d4c;font-size:13.5px;font-weight:500;line-height:1.2;white-space:nowrap;transform:rotate(-2deg);transform-origin:100% 0;transition:opacity var(--slow)}body:not(.hint) .add small{opacity:0;pointer-events:none}
 .long small{top:calc(100% + 13px)}.hint .title:has(.long){margin-bottom:32px}
-.title:has(#book:not([hidden])){flex-wrap:wrap}
-/* To book: the button says what. */
+/* The same button to book what fits, in orange. The title gets small enough to stay beside it. */
+.add.fit{background:linear-gradient(140deg,#f59a3c,#e0700f);box-shadow:0 5px 14px rgba(224,112,15,.34)}.add.fit:hover{background:#cc640b}.add.fit small{color:#c65a09}
+h1:has(.say-fit){font-size:clamp(21px,(100vw - 84px)/10.9,56px)}
+/* To book the times that were touched. */
 .book{display:inline-flex;align-items:center;justify-content:center;gap:9px;flex:none;min-height:44px;padding:0 18px 0 15px;border-radius:22px;background:var(--c);background:linear-gradient(140deg,color-mix(in srgb,var(--c) 78%,#fff),var(--c));color:var(--t);font-weight:600;white-space:nowrap;box-shadow:0 5px 14px color-mix(in srgb,var(--c) 45%,transparent)}.book:hover{background:var(--c)}
 .book::before{content:"";width:15px;height:15px;background:linear-gradient(currentColor,currentColor) center/100% 2.5px no-repeat,linear-gradient(currentColor,currentColor) center/2.5px 100% no-repeat}
-#book{animation:appear var(--slow)}
-#sure{width:min(400px,100% - 32px);padding:0;border:0;border-radius:22px;background:#fff;color:var(--ink);box-shadow:0 30px 80px rgba(23,33,63,.3)}#sure[open]{animation:rise .3s ease-out}#sure>div{padding:24px 22px 22px}#sure::backdrop{background:rgba(60,45,40,.35);animation:appear .3s}
-@keyframes rise{from{opacity:0;transform:translateY(18px)}}
-#sure h2{font-size:22px}#sure ul{display:grid;gap:10px;margin:16px 0}#sure li{display:flex;align-items:center;gap:6px;flex-wrap:wrap}#sure li div{display:flex;gap:6px}#sure span{margin-right:auto}#sure span::first-letter{text-transform:uppercase}#sure p{margin:-4px 0 16px;color:var(--mute);font-size:16px}
-#sure i{padding:0 9px;border-radius:8px;background:var(--c);color:var(--t);font-size:18px;font-style:normal;font-weight:600;line-height:32px}
-.answer{display:grid;grid-template-columns:1fr 2fr;gap:10px}.answer button{min-height:52px;border-radius:14px;background:var(--well);font-weight:600}#yes{background:#1d7d4c;color:#fff}#yes:hover{background:#186a40}
 .add svg{width:20px;height:20px;margin-bottom:5px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 h2{font-size:19px;font-weight:600;letter-spacing:-.01em}
 strong{font-weight:600}
@@ -97,7 +93,7 @@ body:not(.none) .legend .seen,.none .legend :is(.fit,.other){display:none}
 .legend li,#day li{display:flex;align-items:center;gap:8px;white-space:nowrap}
 .legend li::before,#day li::before,#months i{content:"";flex:none;width:14px;height:14px;border-radius:5px;background:var(--c);box-shadow:inset 0 0 0 1px rgba(60,40,0,.16)}
 #months i{display:inline-block;width:9px;height:9px;margin-left:3px;border-radius:50%;vertical-align:1px}#months i:first-child{margin-left:7px}
-#day{position:relative;min-height:136px;padding:14px 16px;background:#fff}
+#day{position:relative;min-height:139px;padding:14px 16px;background:#fff}
 #day::before{content:"";position:absolute;top:-8px;left:calc(12px + (100% - 24px)*(var(--day,1) - .5)/7 - 9px);width:18px;height:18px;border-radius:4px 0 0;background:#fff;transform:rotate(45deg);transition:left var(--slow)}
 /* New words fade in with the rest. */
 #day>*,h1 span{animation:appear var(--slow)}@keyframes appear{from{opacity:0}}
@@ -107,14 +103,17 @@ body:not(.none) .legend .seen,.none .legend :is(.fit,.other){display:none}
 .look{min-height:44px;margin-top:8px;padding:0 24px;border-radius:12px;background:var(--cool);color:#fff;font-weight:600}.look:disabled{opacity:1;background:var(--well);color:var(--mute)}
 #day.empty p{color:var(--ink)}
 #day p{color:var(--mute);font-size:16px}/* Each time can be touched; only what is gone looks like a button. */
-#day li button{min-height:30px;font-size:21px;font-weight:500;letter-spacing:-.02em}#day li:not(.gone) [aria-pressed=true]{box-shadow:0 2px 0 var(--ink)}
-#day .gone::before{display:none}#day .gone button{padding:0 9px;border-radius:9px;background:var(--c);color:var(--t);font-size:19px}#day .gone [aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--t)}
+#day li button{min-height:32px;font-size:21px;font-weight:500;letter-spacing:-.02em}#day li:has(button)::before{display:none}
+#day li:not(.gone) button{display:flex;align-items:center;gap:8px;margin:0 -9px;padding:0 9px;border-radius:10px;transition:box-shadow .2s}#day li:not(.gone) button::before{content:"";width:14px;height:14px;border-radius:5px;background:var(--c);box-shadow:inset 0 0 0 1px rgba(60,40,0,.16)}
+/* A chosen time gets the same ring as the chosen day. */
+#day li:not(.gone) [aria-pressed=true]{box-shadow:0 0 0 2.5px var(--ink)}
+#day .gone button{padding:0 9px;border-radius:9px;background:var(--c);color:var(--t);font-size:19px}#day .gone [aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--t)}
 /* What is known about a time on the left, the button to book it on the right. */
 .foot{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:10px}.foot:not(:has(button:not(.out))){margin:0}
 #story{position:relative;flex:1 1 150px;min-width:0}#order{position:relative;max-width:100%;margin-left:auto}#order .book{white-space:normal}.foot .out{position:absolute;inset:0 0 auto;pointer-events:none}#order .out{left:auto}
 .story{display:flex;flex-wrap:wrap;gap:0 14px;min-height:28px;color:var(--mute);font-size:16px;text-align:left}.story b{color:var(--ink);font-weight:600;white-space:nowrap}.lost b{color:#a5352b}.story span:last-child::after{content:"↓";content:"↓"/"";margin-left:7px}.story:hover b{text-decoration:underline}
 #day h2::first-letter{text-transform:uppercase}
-#day ul{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:8px}
+#day ul{display:flex;flex-wrap:wrap;gap:6px 27px;margin:5px -12px 0;padding:3px 12px}
 #day strong{font-size:21px;font-weight:500;letter-spacing:-.02em}/* The colour tells it already; a screen reader needs the word. */
 #day li span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .switches{display:grid;gap:8px}
@@ -183,14 +182,14 @@ select,form input{min-height:46px;padding:0 12px;border:1px solid #b6c1e0;border
 details{margin-top:12px;border-top:1px solid var(--line)}summary{min-height:48px;display:flex;align-items:center;cursor:pointer;font-weight:500}
 summary::after{content:"+";margin-left:auto;font-size:22px;font-weight:400;color:var(--mute)}[open]>summary::after{content:"–"}summary::-webkit-details-marker{display:none}
 #records li{padding:10px 0;border-top:1px solid var(--line);font-size:15px;overflow-wrap:anywhere}#records b{font-weight:600}#records small{display:block;color:var(--mute);font-size:14px}
-#toast{position:fixed;z-index:5;left:50%;bottom:22px;max-width:calc(100% - 32px);padding:12px 18px;border-radius:12px;background:var(--ink);color:#fff;font-weight:500;box-shadow:0 12px 34px rgba(23,33,63,.35);transform:translate(-50%,90px);visibility:hidden;transition:transform .25s,visibility .25s}
+#toast{width:max-content;position:fixed;z-index:5;left:50%;bottom:22px;max-width:calc(100% - 32px);padding:12px 18px;border-radius:12px;background:var(--ink);color:#fff;font-weight:500;box-shadow:0 12px 34px rgba(23,33,63,.35);transform:translate(-50%,90px);visibility:hidden;transition:transform .25s,visibility .25s}
 #toast.on{transform:translate(-50%,0);visibility:visible}#toast.bad{background:#8a2f12}
 
 .login{width:min(420px,100% - 32px);padding-top:9vh}.login h1{margin-bottom:20px}.login button{width:100%}
 form label{display:block;font-size:15px;color:var(--mute)}form input{display:block;width:100%;min-width:0;margin:6px 0 12px;color:var(--ink)}
 [role=alert]:not(:empty){background:#fff3da;color:#6d4700;border-radius:10px;padding:12px 14px;margin-bottom:14px}
 
-@media(max-width:430px){.legend{font-size:14px;gap:4px 11px}.legend li{gap:6px}}
+@media(max-width:430px){#order .book{gap:7px;padding:0 14px 0 12px;font-size:16px}.story{font-size:15px}.legend{font-size:14px;gap:4px 11px}.legend li{gap:6px}}
 @media(max-width:380px){h1{font-size:30px}header .quiet{padding:0 5px;font-size:14px}#view{grid-template-columns:auto auto auto;justify-content:center;gap:8px;font-size:16px}#view i{--w:96px;--k:44px}.legend{font-size:14px;column-gap:10px}}
 @media(min-width:700px){.switches{grid-template-columns:1fr 1fr}}
 @media(min-width:1000px){

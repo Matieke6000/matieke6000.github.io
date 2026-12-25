@@ -25,7 +25,7 @@ const today = () => dateOf(now())
 const seen = text => '<a class="say-seen" href="#checks">'+text+'</a>'
 const when = t => (dateOf(t) === today() ? '' : inZone(t,{weekday:'long'})+' ')+'om '+seen(hour(t))
 
-let d, month, chosen, view = 'free', kind = 'days', by = 'part', help = '', queue = Promise.resolve(), hush, asking, opened, hit, whole, moving, wish = []
+let d, month, chosen, view = 'free', kind = 'days', by = 'part', help = '', queue = Promise.resolve(), hush, asking, opened, hit, whole, moving, ordering, picks = []
 
 const free = () => (d.state.observed || []).filter(s => Date.parse(s)/1000 > now() && !isBooked(s))
 const booked = () => d.config.bookings || []
@@ -87,31 +87,21 @@ const settings = make => change(c => {
   return {action:'settings',days,reserve,start,end,preferred,daily,weekly,looks,...make(c)}
 })
 
-// A button to book always says what it books, and nothing is booked before the answer to one question.
-const bookButton = (slots,kind) => '<button class="book '+kind+'" data-book="'+slots.join(' ')+'">Boek '+slots.map(timeOf).join(' en ')+'</button>'
-function sure(slots) {
-  wish = [...slots].sort()
-  const days = [...new Set(wish.map(dayOf))], n = wish.length
-  put('#wish','<h2 id="sure-title">'+(n === 1 ? 'Deze afspraak' : 'Deze '+n+' afspraken')+' boeken?</h2><ul>'
-    +days.map(day => '<li><span>'+words(day,{weekday:'long',day:'numeric',month:'short'}).replace('.','')+'</span><div>'+wish.filter(s => dayOf(s) === day).map(s => '<i class="'+(fits(s) ? 'fit' : 'other')+'">'+timeOf(s)+'</i>').join('')+'</div></li>').join('')+'</ul>'
-    +(wish.every(fits) ? '' : '<p>Past niet bij uw voorwaarden.</p>'))
-  $('#sure').showModal()
-}
-async function book() {
-  $('#yes').disabled = true
+// Book right away, and go and see it in green.
+async function book(slots) {
+  if (ordering) return
+  ordering = true
   try {
-    const res = await fetch('api',{method:'POST',headers:{'Content-Type':'application/json','X-DIV':'1'},body:JSON.stringify({action:'book',slots:wish})})
+    const res = await fetch('api',{method:'POST',headers:{'Content-Type':'application/json','X-DIV':'1'},body:JSON.stringify({action:'book',slots})})
     if (res.ok) {
-      // Go and see it in green.
       view = 'own'
-      chosen = dayOf(wish[0])
+      chosen = dayOf([...slots].sort()[0])
       month = chosen.slice(0,7)
-      toast('Geboekt')
+      toast((await res.json()).note || 'Geboekt')
     } else toast('Dat lukte niet. De afspraak is misschien al weg.',true)
     await load()
   } catch { toast('Geen verbinding. Kijk straks na of het geboekt is.',true) }
-  $('#yes').disabled = false
-  $('#sure').close()
+  ordering = false
 }
 
 // Possible once an hour, and not while DIV refuses or fails.
@@ -192,16 +182,17 @@ function renderHeadline(slots, wanted) {
   const plus = $('#add')
   plus.hidden = view !== 'own' || !text.includes('say-own')
   if (own) plus.href = 'agenda/vanaf-'+dayOf(upcoming()[0])+'.ics'
-  // The hint below the plus stays until the plus was used once on this device.
-  document.body.classList.toggle('hint',!plus.hidden && !localStorage.getItem('div-hint'))
   plus.classList.toggle('long',own > 9 || innerWidth < 355)
   plus.title = adding(own)
   plus.setAttribute('aria-label',adding(own))
   // Books all that fits; what does not fit is only booked one by one.
   const all = $('#book')
   all.hidden = !d.booking || !text.includes('say-fit')
-  all.textContent = w === 1 ? 'Boek deze' : 'Boek deze '+w
   all.dataset.book = wanted.join(' ')
+  all.setAttribute('aria-label',w === 1 ? 'Boek deze afspraak' : 'Boek deze '+w+' afspraken')
+  all.querySelector('span').textContent = w === 1 ? 'Boek deze' : 'Boek deze '+w
+  // The hint below a plus stays until that plus was used once on this device.
+  document.body.classList.toggle('hint',!plus.hidden && !localStorage.getItem('div-hint') || !all.hidden && !localStorage.getItem('div-hint-boek'))
 }
 
 function renderCalendar(slots) {
@@ -267,19 +258,19 @@ function renderDay(slots) {
   card.hidden = !chosen && !jump && !none
   if (chosen) {
     const here = list => list.filter(s => dayOf(s) === chosen), open = here(view === 'own' ? upcoming() : slots), lost = here(taken())
-    // Touch a time to see when it came and went. A day with only times that are gone tells right away.
+    // Touch times to book them, and to see when the last one came. What is gone only tells when it came and went,
+    // and does so right away on a day with nothing else.
+    picks = view === 'own' ? [] : picks.filter(s => open.includes(s))
     if (view === 'own') opened = undefined
-    else if (!lost.concat(open).includes(opened)) opened = open.length ? undefined : lost[0]
+    else if (!lost.concat(picks).includes(opened)) opened = picks.at(-1) || (open.length ? undefined : lost[0])
     const row = (s,type,text) => '<li class="'+type+'">'+(view === 'own' ? '<strong>'+timeOf(s)+'</strong><span>'+text+'</span>' : '<button data-time="'+s+'" aria-label="'+timeOf(s)+' '+text+'">'+timeOf(s)+'</button>')+'</li>'
     const p = opened && d.periods.find(p => p.slot === opened)
     const fresh = put('#day','<h2>'+long(chosen)+'</h2><ul>'+open.map(s => view === 'own' ? row(s,'own','geboekt') : fits(s) ? row(s,'fit','past bij u') : row(s,'other','past niet')).join('')
       +lost.map(s => row(s,'gone','al weg')).join('')+'</ul>'
       +'<div class="foot"><div id="story"></div><div id="order"></div></div>'+(view === 'own' ? '<a class="add" href="agenda/'+chosen+'.ics" title="'+adding(open.length)+'" aria-label="'+adding(open.length)+'"></a>' : ''))
-    for (const b of card.querySelectorAll('[data-time]')) b.setAttribute('aria-pressed',b.dataset.time === opened)
-    // Book the time that was touched, or else what fits on this day.
-    const pick = view === 'own' || !d.booking ? [] : opened ? open.filter(s => s === opened) : open.filter(fits)
-    tell('#order',pick.length ? bookButton(pick,pick.every(fits) ? 'fit' : 'other') : '',fresh)
-    tell('#story',!p ? '' : '<button class="story'+(p.gone ? ' lost' : '')+'" data-log="'+opened+'" title="Tonen in het logboek"><span>Beschikbaar '+(p.gone ? '' : 'sinds ')+'<b>'+(p.cut ? 'al langer' : brief(p.first))+'</b></span>'
+    for (const b of card.querySelectorAll('[data-time]')) b.setAttribute('aria-pressed',picks.includes(b.dataset.time) || b.dataset.time === opened)
+    tell('#order',d.booking && picks.length ? '<button class="book '+(picks.every(fits) ? 'fit' : 'other')+'" data-book="'+picks.join(' ')+'">'+(picks.length > 1 ? 'Boek deze '+picks.length : 'Boek afspraak')+'</button>' : '',fresh)
+    tell('#story',!p ? '' : '<button class="story'+(p.gone ? ' lost' : '')+'" data-log="'+opened+'" title="Tonen in het logboek"><span>'+(picks.length > 1 && !p.gone ? '<b>'+timeOf(opened)+'</b> beschikbaar ' : 'Beschikbaar ')+(p.gone ? '' : 'sinds ')+'<b>'+(p.cut ? 'al langer' : brief(p.first))+'</b></span>'
         +(p.gone ? '<span>Weg <b>'+(dateOf(p.gone) === dateOf(p.first) && !p.cut ? hour(p.gone) : brief(p.gone))+'</b></span>' : '')+'</button>',fresh)
   } else put('#day',jump || none)
   // The card grows or shrinks to what is in it now.
@@ -460,13 +451,12 @@ document.onclick = async e => {
   // "Al weg" in the legend shows the first day with such a time.
   if (d && gone().length && e.target.closest('.legend .gone')) return show('free',dayOf(gone()[0]))
   // A computer only downloads the file; a phone opens its calendar by itself.
-  if (e.target.closest('.add')) {
-    localStorage.setItem('div-hint','gezien')
+  const add = e.target.closest('.add')
+  if (add) {
+    localStorage.setItem(add.id === 'book' ? 'div-hint-boek' : 'div-hint','gezien')
     document.body.classList.remove('hint')
-    if (matchMedia('(hover:hover)').matches) toast('Open het bestand om dit in uw agenda te zetten')
+    if (add.id !== 'book' && matchMedia('(hover:hover)').matches) toast('Open het bestand om dit in uw agenda te zetten')
   }
-  // Beside the question is the same as no.
-  if (e.target.id === 'sure') return e.target.close()
   const b = e.target.closest('button')
   if (!b || !d && b.id !== 'logout') return
   const x = b.dataset, a = d?.config.alerts || {}
@@ -485,10 +475,16 @@ document.onclick = async e => {
   // With nothing open, the same day again closes it.
   if (x.day) b.matches('.dim') ? show(view === 'own' ? 'free' : 'own',x.day) : show(view,x.day === chosen && !first() ? null : x.day)
   if (x.look !== undefined) ask()
-  if (x.book) sure(x.book.split(' '))
-  if (b.id === 'no') $('#sure').close()
-  if (b.id === 'yes') book()
-  if (x.time) { opened = opened === x.time ? undefined : x.time; renderDay(free()) }
+  if (x.book) book(x.book.split(' '))
+  if (x.time) {
+    if (!free().includes(x.time)) opened = opened === x.time ? undefined : x.time
+    else {
+      const on = !picks.includes(x.time)
+      picks = [...d.booking ? picks.filter(s => s !== x.time) : [],...on ? [x.time] : []]
+      opened = picks.at(-1)
+    }
+    renderDay(free())
+  }
   if (x.log) toLog(x.log)
   if (x.whole !== undefined) { whole = true; renderLog() }
   if (b.id === 'alerts') { help = a.on ? '' : 'alerts'; change(c => ({action:'alerts',on:!c.alerts?.on})) }
