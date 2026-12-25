@@ -76,12 +76,13 @@ function select(slots, c, now) {
 function checks(now, booked=false) {
   const last = Math.floor((now-1020)/HOUR)*HOUR+1020
   const first = monday(now)
-  const dates = [0,1,2,3,4,5,6].map(n => plus(first,n))
+  const dates = [...Array(14)].map((_,n) => plus(first,n))
   // weekday in that week, time, hours ago it appeared, hours ago it was gone
   const plan = [
     [0,'14:30',29,-1],[0,'15:00',29,-1],[0,'15:10',26,-1],[0,'16:20',29,-1],[0,'15:30',51,47],[0,'14:50',33,31],
     [2,'11:00',20,-1],[2,'11:10',20,-1],[2,'11:20',20,12],[2,'13:40',55,54],
-    [3,'09:30',44,41],[3,'14:40',9,-1],[3,'15:00',9,-1],[3,'15:10',7,-1],[3,'15:20',7,3]]
+    [3,'09:30',44,41],[3,'14:40',9,-1],[3,'15:00',9,-1],[3,'15:10',7,-1],[3,'15:20',7,3],
+    [7,'15:00',30,26],[7,'15:10',30,25]]
   const rows = []
   for (let ago=HOURS-1; ago>=0; ago--) {
     const row = {at:last-ago*HOUR, status:'ok', seconds:+(3.4+ago%7/5).toFixed(2), trace:['0.6s document HTTP 200']}
