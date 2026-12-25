@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>De DFL-knop</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 1.25rem; background: #fff5eb; color: #312117; font: 1rem/1.5 system-ui, sans-serif; }
+    main { width: min(100%, 24rem); padding: 2rem; background: #fff; border: 1px solid #e8cdbb; border-radius: 1.25rem; box-shadow: 0 1rem 3rem #622d151a; }
+    h1 { margin: 0 0 1.25rem; font-size: 2rem; line-height: 1.2; }
+    label { display: block; font-weight: 600; }
+    input, button { font: inherit; width: 100%; padding: .65rem .8rem; border-radius: .55rem; }
+    input { margin: .35rem 0 .75rem; border: 1px solid #927463; }
+    button { border: 0; background: #b64113; color: #fff; font-weight: 650; cursor: pointer; }
+    button:disabled { opacity: .7; cursor: wait; }
+    input:focus-visible, button:focus-visible { outline: 3px solid #d8642a; outline-offset: 3px; }
+    #status { margin: .75rem 0 0; font-size: .9rem; }
+    #status:empty { margin: 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>De DFL-knop</h1>
+    <form>
+      <label for="code">Toegangscode</label>
+      <input id="code" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" required aria-describedby="status">
+      <button type="submit">Open de DFL-knop</button>
+    </form>
+    <p id="status" role="status"></p>
+    <noscript>Schakel JavaScript in om de DFL-knop te openen.</noscript>
+  </main>
+  <script>
+    (() => {
+      const form = document.querySelector('form');
+      const codeInput = document.querySelector('#code');
+      const button = form.querySelector('button');
+      const status = document.querySelector('#status');
+      const decoder = new TextDecoder();
+      let encrypted;
+
+      function mountApp(plaintext) {
+        const bytes = new Uint8Array(plaintext);
+        const manifestLength = new DataView(plaintext).getUint32(0);
+        let offset = 4 + manifestLength;
+        const entries = JSON.parse(decoder.decode(bytes.subarray(4, offset)));
+        let html;
+        const assetUrls = new Map();
+
+        for (const { name, type, length } of entries) {
+          const content = bytes.subarray(offset, offset + length);
+          if (content.byteLength !== length) throw new Error('Invalid site archive');
+          offset += length;
+          if (name === 'index.html') {
+            html = decoder.decode(content);
+          } else {
+            assetUrls.set(name, URL.createObjectURL(new Blob([content], { type })));
+          }
+        }
+        if (!html || offset !== bytes.byteLength) throw new Error('Invalid site archive');
+
+        for (const [name, url] of assetUrls) {
+          html = html.replaceAll("'" + name + "'", "'" + url + "'");
+          html = html.replaceAll('"' + name + '"', '"' + url + '"');
+        }
+
+        const app = new DOMParser().parseFromString(html, 'text/html');
+        const scripts = Array.from(app.querySelectorAll('script'), original => {
+          const script = document.createElement('script');
+          script.text = original.text;
+          original.remove();
+          return script;
+        });
+        document.documentElement.lang = app.documentElement.lang;
+        if (!location.hash) history.replaceState(null, '', '#knop');
+        document.head.replaceChildren(...app.head.childNodes);
+        document.body.replaceChildren(...app.body.childNodes);
+        for (const script of scripts) document.body.append(script);
+      }
+
+      form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (button.disabled) return;
+        const code = codeInput.value.trim();
+        if (!code) return;
+        if (!globalThis.crypto?.subtle) {
+          status.textContent = 'Open deze pagina via HTTPS om de code te gebruiken.';
+          return;
+        }
+
+        button.disabled = true;
+        codeInput.readOnly = true;
+        codeInput.removeAttribute('aria-invalid');
+        status.textContent = 'De DFL-knop wordt geladen…';
+
+        try {
+          if (!encrypted) {
+            const response = await fetch('./site.enc?v=2');
+            if (!response.ok) throw new Error('Site download failed');
+            encrypted = new Uint8Array(await response.arrayBuffer());
+          }
+          const material = await crypto.subtle.importKey(
+            'raw', new TextEncoder().encode(code), 'PBKDF2', false, ['deriveKey']
+          );
+          const key = await crypto.subtle.deriveKey(
+            { name: 'PBKDF2', salt: encrypted.subarray(0, 16), iterations: 600000, hash: 'SHA-256' },
+            material, { name: 'AES-GCM', length: 256 }, false, ['decrypt']
+          );
+
+          let plaintext;
+          try {
+            plaintext = await crypto.subtle.decrypt(
+              { name: 'AES-GCM', iv: encrypted.subarray(16, 28) }, key, encrypted.subarray(28)
+            );
+          } catch (error) {
+            if (error.name !== 'OperationError') throw error;
+            status.textContent = 'Die toegangscode klopt niet.';
+            codeInput.setAttribute('aria-invalid', 'true');
+            codeInput.select();
+            return;
+          }
+          codeInput.value = '';
+          mountApp(plaintext);
+          encrypted = undefined;
+        } catch {
+          status.textContent = 'De DFL-knop kon niet laden. Probeer het opnieuw.';
+        } finally {
+          button.disabled = false;
+          codeInput.readOnly = false;
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

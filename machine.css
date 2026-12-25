@@ -1,0 +1,89 @@
+/* De Matieke 6000. Gedeeld door de voorpagina, /recomics en /bang-with-friends. */
+@font-face{font-family:Anybody;src:url(anybody.woff2) format("woff2");font-weight:100 900;font-stretch:50% 150%;font-display:swap}
+:root{--plate:#4db4e4;--plate-lo:#2b8fc2;--plate-hi:#8bd3f4;--ink:#17213f;--amber:#ffc928;--go:#4be08c;--P:2.4s}
+*{box-sizing:border-box}
+html{background:var(--plate);overflow-x:clip;-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100svh;color:var(--ink);font:600 17px/1.45 Anybody,system-ui,sans-serif;font-stretch:100%;background:var(--plate);overflow-x:clip}
+a{color:inherit}
+svg text{font-family:Anybody,system-ui,sans-serif}
+
+/* Naamplaatje met een lampje: groen staat online, oranje is nog in de maak. */
+.plate{display:inline-flex;align-items:center;gap:.5em;padding:.42em .8em .46em .62em;border-radius:.42em;background:var(--ink);color:#fff;font-weight:800;font-stretch:104%;line-height:1.1;white-space:nowrap;box-shadow:0 .14em 0 #0b1226,0 .4em .7em rgba(12,44,70,.35)}
+.plate i{flex:none;width:.5em;height:.5em;border-radius:50%;background:var(--go);box-shadow:0 0 0 .14em rgba(75,224,140,.25)}
+.plate small{position:absolute;right:var(--tag,-.8em);bottom:-1.25em;padding:.22em .6em .28em;border-radius:.4em;background:var(--amber);color:var(--ink);font-size:.6em;font-weight:800;font-stretch:92%;rotate:4deg;box-shadow:0 .15em .3em rgba(12,44,70,.4)}
+.wip .plate i,.plate.wip i{background:var(--amber);box-shadow:0 0 0 .14em rgba(255,201,40,.25)}
+
+/* De tekeningen. Elke beweging begint en eindigt in rust en duurt precies één of een halve --P,
+   zodat het script een knop netjes kan laten uitlopen. */
+.art svg{display:block;width:100%;height:auto;overflow:visible}
+.art svg *{transform-box:view-box}
+.on *{animation-duration:var(--P);animation-iteration-count:infinite;animation-timing-function:ease-in-out}
+
+/* DFL-knop */
+.arm{transform-origin:-420px 230px;transform:rotate(-7deg)}
+.note{opacity:0}
+.rays{opacity:0;transform-origin:370px 250px}
+.on .arm{animation-name:arm}.on .cap{animation-name:cap}.on .rays{animation-name:rays}.on .note{animation-name:note;animation-delay:var(--d)}
+@keyframes arm{0%,100%{transform:rotate(-7deg);animation-timing-function:cubic-bezier(.3,0,.6,1)}12%{transform:rotate(-10deg);animation-timing-function:cubic-bezier(.7,0,1,.8)}20%,27%{transform:rotate(1.6deg)}44%{transform:rotate(-8deg);animation-timing-function:cubic-bezier(.7,0,1,.8)}52%,60%{transform:rotate(1.6deg)}}
+@keyframes cap{0%,18%,34%,50%,68%,100%{transform:none}20%,27%,52%,60%{transform:translateY(24px)}}
+@keyframes rays{0%,18%,42%,50%,76%,100%{opacity:0;transform:scale(.72)}23%,55%{opacity:1;transform:scale(1)}}
+@keyframes note{0%,19%{opacity:0;transform:none;animation-timing-function:cubic-bezier(.2,.9,.3,1.25)}22%{opacity:1}38%,74%{opacity:1;transform:translate(var(--x),var(--y)) rotate(var(--r))}88%,100%{opacity:0;transform:translate(var(--x),calc(var(--y) - 40px)) rotate(var(--r))}}
+
+/* Pillen */
+.lid{transform-origin:220px 290px}
+.on .lid{animation-name:lid}.on .pill{animation-name:pill;animation-delay:var(--d)}
+@keyframes lid{0%,8%,92%,100%{transform:none}5%{transform:translateY(5px)}20%,68%{transform:translateY(-118px) rotate(16deg)}44%{transform:translateY(-128px) rotate(20deg)}84%{transform:translateY(3px)}}
+@keyframes pill{0%,14%,62%,100%{transform:none;animation-timing-function:cubic-bezier(.2,.6,.4,1)}38%{transform:translate(var(--dx),var(--j)) rotate(190deg);animation-timing-function:cubic-bezier(.6,0,.8,.4)}61.9%{transform:rotate(360deg)}70%{transform:translateY(-9px)}78%{transform:none}}
+
+/* DIV */
+.month{font-size:36px;font-weight:800;font-stretch:120%;fill:#fff}
+.days text{font-size:21px;font-weight:700;fill:#3d4a6b}
+.numberplate{font-size:18.5px;font-weight:800;font-stretch:88%;fill:#9c2230}
+.lens{transform:translate(404px,300px) scale(.9)}
+.booked{opacity:0;transform-box:fill-box!important;transform-origin:50% 50%}
+.car,.car-body{transform-origin:384px 400px}
+.on .lens{animation-name:lens}.on .booked-1{animation-name:book1}.on .booked-2{animation-name:book2}.on .car-body{animation-name:car}.on .lights{animation-name:lights}
+@keyframes lens{0%,100%{transform:translate(404px,300px) scale(.9)}20%,32%{transform:translate(64px,274px) scale(1.12)}48%,62%{transform:translate(234px,274px) scale(1.12)}80%{transform:translate(350px,200px)}}
+@keyframes book1{0%,26%{opacity:0;transform:scale(.4)}31%{opacity:1;transform:scale(1.22)}35%,92%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+@keyframes book2{0%,54%{opacity:0;transform:scale(.4)}59%{opacity:1;transform:scale(1.22)}63%,92%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+@keyframes car{0%,30%,40%,58%,72%,100%{transform:none}34%,63%{transform:translateY(-20px) rotate(-3deg)}67%{transform:translateY(0) scale(1.03,.95)}}
+@keyframes lights{0%,60%,68%,76%,100%{filter:none}64%,72%{filter:drop-shadow(0 0 14px #fff8c4) brightness(1.1)}}
+
+/* Recomics */
+.onoma{font-size:50px;font-weight:900;font-stretch:75%;fill:#16131f}
+.hero{transform-origin:200px 180px;transform:translate(-8px,14px) scale(1.02)}
+.cape{transform-origin:196px 176px}
+.boom{transform-origin:346px 390px;transform:rotate(-7deg)}
+.closeup{transform-origin:140px 400px}
+.balloon{transform-origin:330px 118px;transform:scale(.86)}
+.wave path{transform-box:fill-box!important;transform-origin:50% 50%}
+.on .hero{animation-name:hero}.on .cape{animation-name:cape;animation-duration:calc(var(--P)/6)}.on .city{animation-name:city}.on .sun{animation-name:sun}.on .closeup{animation-name:closeup}.on .eyes{animation-name:eyes}.on .boom{animation-name:boom}.on .balloon{animation-name:balloon}.on .wave path{animation-name:wave;animation-duration:calc(var(--P)/6)}.on .wave path:nth-child(2n){animation-duration:calc(var(--P)/4)}.on .wave path:nth-child(3n){animation-duration:calc(var(--P)/8)}
+@keyframes hero{0%,100%{transform:translate(-8px,14px) scale(1.02)}40%{transform:translate(8px,4px) scale(1.32) rotate(-6deg)}70%{transform:translate(2px,12px) scale(1.3) rotate(-2deg)}}
+@keyframes cape{50%{transform:scaleY(.74) skewY(7deg)}}
+@keyframes city{0%,100%{transform:none}55%{transform:translateX(-34px)}}
+@keyframes sun{0%,100%{transform:none}55%{transform:translate(20px,-14px)}}
+@keyframes closeup{0%,30%,100%{transform:none}50%,78%{transform:scale(1.2)}}
+@keyframes eyes{0%,40%,64%,100%{transform:none}48%,58%{transform:translateX(9px)}}
+@keyframes boom{0%,56%,100%{transform:rotate(-7deg)}62%{transform:scale(.7) rotate(-16deg)}70%{transform:scale(1.26) rotate(6deg)}78%,90%{transform:scale(1.1) rotate(-3deg)}}
+@keyframes balloon{0%,100%{transform:scale(.86)}10%{transform:scale(1.12)}16%,88%{transform:none}}
+@keyframes wave{50%{transform:scaleY(.4)}}
+
+/* Bang With Friends */
+.beams{transform-origin:210px 126px}
+.note,.say{pointer-events:none}.say{opacity:0}.say-1{transform-origin:98px 284px}.say-2{transform-origin:334px 286px}
+.jules{transform-origin:135px 600px}.mara{transform-origin:310px 600px}
+.on .beams{animation-name:beams}.on .tiles{animation-name:tiles;animation-timing-function:linear}.on .glint{animation-name:glint;animation-duration:calc(var(--P)/4)}.on .crowd{animation-name:bop;animation-duration:calc(var(--P)/4)}.on .jules{animation-name:jules}.on .mara{animation-name:mara}.on .mara-brow{animation-name:brow}.on .jules-brow{animation-name:brow2}.on .jules-mouth{animation-name:talk}.on .say-1{animation-name:say1}.on .say-2{animation-name:say2}
+.glint{transform-box:fill-box!important;transform-origin:50% 50%}.jules-mouth{transform-origin:139px 423px}
+@keyframes beams{0%,100%{transform:none}25%{transform:rotate(24deg)}75%{transform:rotate(-24deg)}}
+@keyframes tiles{to{transform:translateX(104px)}}
+@keyframes glint{50%{transform:scale(1.7) rotate(40deg);opacity:.4}}
+@keyframes bop{50%{transform:translateY(-13px)}}
+@keyframes jules{0%,25%,50%,75%,100%{transform:none}12.5%,37.5%{transform:translateY(-12px) rotate(3.5deg)}62.5%,87.5%{transform:translateY(-6px) rotate(-1deg)}}
+@keyframes mara{0%,50%,100%{transform:none}25%{transform:translateY(-5px) rotate(-2deg)}62%,84%{transform:translateY(-9px) rotate(-5deg)}}
+@keyframes brow{0%,42%,94%,100%{transform:none}52%,86%{transform:translateY(-15px)}}
+@keyframes brow2{0%,54%,94%,100%{transform:none}60%,88%{transform:translateY(-10px)}}
+@keyframes talk{0%,10%,20%,30%,40%,100%{transform:none}5%,15%,25%,35%{transform:scaleY(1.7)}}
+@keyframes say1{0%{opacity:0;transform:scale(.3)}7%{opacity:1;transform:scale(1.1)}11%,40%{opacity:1;transform:none}47%,100%{opacity:0;transform:scale(.6)}}
+@keyframes say2{0%,50%{opacity:0;transform:scale(.3)}57%{opacity:1;transform:scale(1.12)}61%,90%{opacity:1;transform:none}97%,100%{opacity:0;transform:scale(.6)}}
+
+@media (prefers-reduced-motion:reduce){.on *{animation:none!important}}
