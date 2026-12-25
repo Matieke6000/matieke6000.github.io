@@ -25,7 +25,7 @@ const today = () => dateOf(now())
 const seen = text => '<a class="say-seen" href="#checks">'+text+'</a>'
 const when = t => (dateOf(t) === today() ? '' : inZone(t,{weekday:'long'})+' ')+'om '+seen(hour(t))
 
-let d, month, chosen, view = 'free', kind = 'days', by = 'part', help = '', queue = Promise.resolve(), hush, asking, opened, hit, whole
+let d, month, chosen, view = 'free', kind = 'days', by = 'part', help = '', queue = Promise.resolve(), hush, asking, opened, hit, whole, moving
 
 const free = () => (d.state.observed || []).filter(s => Date.parse(s)/1000 > now() && !isBooked(s))
 const booked = () => d.config.bookings || []
@@ -49,7 +49,10 @@ function put(root, html) {
   // The page may not contain inline styles, so measures are set from here.
   for (const e of box.querySelectorAll('[data-h]')) e.style.setProperty('--h',e.dataset.h+'%')
   if (active) box.querySelector('['+active.name+'="'+CSS.escape(active.value)+'"]')?.focus({preventScroll:true})
+  return true
 }
+// The same pace as --slow in the style sheet.
+const move = (e,frames,options) => e.animate(frames,{duration:600,easing:'cubic-bezier(.4,0,.2,1)',...options,...matchMedia('(prefers-reduced-motion:reduce)').matches && {duration:0,delay:0}})
 
 function toast(text, bad) {
   $('#toast').textContent = text
@@ -219,7 +222,7 @@ function renderCalendar(slots) {
 }
 
 function renderDay(slots) {
-  const card = $('#day')
+  const card = $('#day'), before = card.offsetHeight
   // Nothing in this month: a low card that leads back to the first day that has something.
   const jump = !chosen && first() && '<button class="jump" data-first>Naar de eerste '+(view === 'own' ? 'geboekte' : 'beschikbare')+' dag</button>'
   // Nothing open: when is the next look, and how often was looked since the last booking.
@@ -235,15 +238,33 @@ function renderDay(slots) {
     // Touch a time to see when it came and went. A day with only times that are gone tells right away.
     if (view === 'own') opened = undefined
     else if (!lost.concat(open).includes(opened)) opened = open.length ? undefined : lost[0]
-    const row = (s,type,text) => '<li class="'+type+'">'+(view === 'own' ? '<strong>'+timeOf(s)+'</strong><span>'+text+'</span>' : '<button data-time="'+s+'" aria-pressed="'+(s === opened)+'" aria-label="'+timeOf(s)+' '+text+'">'+timeOf(s)+'</button>')+'</li>'
+    const row = (s,type,text) => '<li class="'+type+'">'+(view === 'own' ? '<strong>'+timeOf(s)+'</strong><span>'+text+'</span>' : '<button data-time="'+s+'" aria-label="'+timeOf(s)+' '+text+'">'+timeOf(s)+'</button>')+'</li>'
     const p = opened && d.periods.find(p => p.slot === opened)
-    put('#day','<h2>'+long(chosen)+'</h2><ul>'+open.map(s => view === 'own' ? row(s,'own','geboekt') : fits(s) ? row(s,'fit','past bij u') : row(s,'other','past niet')).join('')
+    const fresh = put('#day','<h2>'+long(chosen)+'</h2><ul>'+open.map(s => view === 'own' ? row(s,'own','geboekt') : fits(s) ? row(s,'fit','past bij u') : row(s,'other','past niet')).join('')
       +lost.map(s => row(s,'gone','al weg')).join('')+'</ul>'
-      +(p ? '<button class="story'+(p.gone ? ' lost' : '')+'" data-log="'+opened+'" title="Tonen in het logboek"><span>Beschikbaar '+(p.gone ? '' : 'sinds ')+'<b>'+(p.cut ? 'al langer' : brief(p.first))+'</b></span>'
-        +(p.gone ? '<span>Weg <b>'+(dateOf(p.gone) === dateOf(p.first) && !p.cut ? hour(p.gone) : brief(p.gone))+'</b></span>' : '')+'</button>' : '')
-      +(view === 'own' ? '<a class="add" href="agenda/'+chosen+'.ics" title="'+adding(open.length)+'" aria-label="'+adding(open.length)+'"></a>' : ''))
+      +'<div id="story"></div>'+(view === 'own' ? '<a class="add" href="agenda/'+chosen+'.ics" title="'+adding(open.length)+'" aria-label="'+adding(open.length)+'"></a>' : ''))
+    for (const b of card.querySelectorAll('[data-time]')) b.setAttribute('aria-pressed',b.dataset.time === opened)
+    tell(!p ? '' : '<button class="story'+(p.gone ? ' lost' : '')+'" data-log="'+opened+'" title="Tonen in het logboek"><span>Beschikbaar '+(p.gone ? '' : 'sinds ')+'<b>'+(p.cut ? 'al langer' : brief(p.first))+'</b></span>'
+        +(p.gone ? '<span>Weg <b>'+(dateOf(p.gone) === dateOf(p.first) && !p.cut ? hour(p.gone) : brief(p.gone))+'</b></span>' : '')+'</button>',fresh)
   } else put('#day',jump || none)
+  // The card grows or shrinks to what is in it now.
+  moving?.cancel()
+  const after = card.offsetHeight
   point()
+  if (before && after && before !== after) moving = move(card,{height:[before+'px',after+'px'],minHeight:['0px','0px']})
+}
+// Only this line fades, the times above it stay as they are.
+function tell(html, fresh) {
+  const box = $('#story')
+  if (!fresh && drawn['#story'] === html) return
+  drawn['#story'] = html
+  for (const old of box.children) {
+    old.classList.add('out')
+    move(old,{opacity:[1,0]},{duration:220,fill:'forwards'}).onfinish = () => old.remove()
+  }
+  box.insertAdjacentHTML('beforeend',html)
+  const line = box.querySelector('.story:not(.out)')
+  if (line && !fresh) move(line,{opacity:[0,1]},{duration:480,delay:120,fill:'backwards'})
 }
 // The arrow of the card points at the chosen day: up on a phone, to its row on a wide screen.
 function point() {
