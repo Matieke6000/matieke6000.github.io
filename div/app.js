@@ -1,6 +1,8 @@
 const $ = q => document.querySelector(q), $$ = q => [...document.querySelectorAll(q)]
 const esc = x => String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const ZONE = 'Europe/Brussels', HORIZON = 63
+// With this address the blue counters always show, to judge the busiest day there can be.
+const ALL = location.search === '?alles'
 const DAYS = ['maandag','dinsdag','woensdag','donderdag','vrijdag','zaterdag','zondag']
 const PARTS = [['Nacht','0–6 uur'],['Ochtend','6–12 uur'],['Middag','12–18 uur'],['Avond','18–24 uur']]
 
@@ -19,13 +21,14 @@ const inZone = (t,o) => new Date(typeof t === 'number' ? t*1000 : t).toLocaleStr
 const moment = t => t ? inZone(t,{weekday:'short',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}) : '—'
 const hour = t => inZone(t,{hour:'2-digit',minute:'2-digit'})
 const dateOf = t => new Date(t*1000).toLocaleDateString('sv-SE',{timeZone:ZONE})
+const brief = t => inZone(t,{day:'numeric',month:'short'}).replace('.','')+' '+hour(t)
 const now = () => Date.now()/1000
 const today = () => dateOf(now())
 const seen = text => '<a class="say-seen" href="#checks">'+text+'</a>'
 const when = t => (dateOf(t) === today() ? '' : inZone(t,{weekday:'long'})+' ')+'om '+seen(hour(t))
 const table = (heads,rows,empty) => rows.length ? '<div class="scroll"><table><thead><tr>'+heads.map(h => '<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r => '<tr>'+r.map(v => '<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>' : '<p>'+empty+'</p>'
 
-let d, month, chosen, view = 'free', kind = 'days', by = 'part', help = '', queue = Promise.resolve(), hush, asking
+let d, month, chosen, view = 'free', kind = 'days', by = 'part', help = '', queue = Promise.resolve(), hush, asking, opened
 
 const free = () => (d.state.observed || []).filter(s => Date.parse(s)/1000 > now() && !isBooked(s))
 const booked = () => d.config.bookings || []
@@ -128,6 +131,7 @@ function render() {
   const slots = free(), wanted = slots.filter(fits)
   document.body.classList.toggle('booked',view === 'own')
   document.body.classList.toggle('none',!!d.state.success && !slots.length)
+  document.body.classList.toggle('looks',!!d.state.success && !slots.length || ALL)
   $('#view').setAttribute('aria-checked',view === 'own')
   // Start on the first day there is something; later on nothing moves by itself.
   if (!month) chosen = first()
@@ -161,6 +165,9 @@ function renderHeadline(slots, wanted) {
   const plus = $('#add')
   plus.hidden = view !== 'own' || !text.includes('say-own')
   if (own) plus.href = 'agenda/vanaf-'+dayOf(upcoming()[0])+'.ics'
+  // The hint below the plus stays until the plus was used once on this device.
+  document.body.classList.toggle('hint',!plus.hidden && !localStorage.getItem('div-hint'))
+  plus.classList.toggle('long',own > 9 || innerWidth < 355)
   plus.title = adding(own)
   plus.setAttribute('aria-label',adding(own))
 }
@@ -170,8 +177,8 @@ function renderCalendar(slots) {
   for (const s of slots) (dates[dayOf(s)] ||= []).push(s)
   for (const s of booked()) (own[dayOf(s)] ||= []).push(s)
   for (const s of gone()) (away[dayOf(s)] ||= []).push(s)
-  // Only when nothing is open, show how often was looked: nothing was missed.
-  const months = new Set([month]), looked = m => slots.length ? 0 : Object.entries(d.days).reduce((n,[day,k]) => n+(day.startsWith(m) ? k : 0),0)
+  // Only when nothing is open, show how often was looked since the last booking: nothing was missed.
+  const months = new Set([month]), looked = m => slots.length && !ALL ? 0 : Object.entries(d.days).reduce((n,[day,k]) => n+(day.startsWith(m) ? k : 0),0)
   // Early in a month the looks of the last days are still worth a tab.
   const before = plus(start,-7).slice(0,7)
   if (looked(before)) months.add(before)
@@ -192,9 +199,8 @@ function renderCalendar(slots) {
   html += '<span class="cell fill"></span>'.repeat(lead(month))
   for (let day = month+'-01'; day.startsWith(month); day = plus(day,1)) {
     const list = dates[day] || [], mine = (own[day] || []).length, good = list.filter(fits).length, rest = list.length-good
-    // What is gone only matters on a day that has nothing open any more.
-    const lost = list.length ? 0 : (away[day] || []).length
-    const seen = !slots.length && d.days[day] ? '<em class="seen" title="'+d.days[day]+' keer gekeken">'+d.days[day]+'</em>' : ''
+    const lost = (away[day] || []).length
+    const seen = (!slots.length || ALL) && d.days[day] ? '<em class="seen" title="'+d.days[day]+' keer gekeken">'+d.days[day]+'</em>' : ''
     if (!list.length && !mine && !lost) {
       html += '<span class="cell'+(day < start ? ' past' : day === start ? ' today' : '')+(seen && ' looked')+'">'+(+day.slice(8))+seen+'</span>'
       continue
@@ -203,7 +209,7 @@ function renderCalendar(slots) {
     const block = (type,n) => n ? '<i class="'+type+'">'+n+'</i>' : ''
     const label = [mine && mine+' geboekt',good && good+(good === 1 ? ' past' : ' passen')+' bij u',rest && rest+(rest === 1 ? ' past' : ' passen')+' niet',lost && lost+' al weg'].filter(Boolean).join(', ')
     html += '<button class="cell busy" data-day="'+day+'" aria-label="'+long(day)+': '+label+'"><b>'+(+day.slice(8))+'</b>'
-      +'<span class="blocks">'+block('own',mine)+block('fit',good)+block('other',rest)+block('gone',lost)+'</span>'+seen+'</button>'
+      +'<span class="blocks'+(mine && good && rest && lost ? ' four' : '')+'">'+block('own',mine)+block('fit',good)+block('other',rest)+block('gone',lost)+'</span>'+seen+'</button>'
   }
   html += '<span class="cell fill"></span>'.repeat(cells-lead(month)-length(month))
   put('#calendar',html)
@@ -219,18 +225,23 @@ function renderDay(slots) {
   const card = $('#day')
   // Nothing in this month: a low card that leads back to the first day that has something.
   const jump = !chosen && first() && '<button class="jump" data-first>Naar de eerste '+(view === 'own' ? 'geboekte' : 'beschikbare')+' dag</button>'
-  // Nothing open: when is the next look, and how often was looked since there was something.
+  // Nothing open: when is the next look, and how often was looked since the last booking.
+  const looked = Object.values(d.days).reduce((n,k) => n+k,0)
   const none = view === 'own' ? '<p>Niets geboekt</p>'
     : (d.due ? '<p>Volgende controle '+when(d.due)+'</p>' : '')
-    +(d.idle ? '<p>'+seen(d.idle+' keer gekeken')+(d.periods.length ? ' sinds vorige afspraak' : '')+'</p>' : '')
-    +(lookButton() || !d.due && !d.idle && d.state.success && '<p>Niets beschikbaar</p>' || '')
+    +(looked ? '<p>'+seen(looked+' keer gekeken')+(d.config.booked_at ? ' sinds vorige boeking' : '')+'</p>' : '')
+    +(lookButton() || !d.due && !looked && d.state.success && '<p>Niets beschikbaar</p>' || '')
   card.className = chosen ? '' : jump ? 'empty low' : 'empty'
   card.hidden = !chosen && !jump && !none
   if (chosen) {
     const row = (s,type,text) => '<li class="'+type+'"><strong>'+timeOf(s)+'</strong><span>'+text+'</span></li>', here = list => list.filter(s => dayOf(s) === chosen)
-    const open = here(view === 'own' ? upcoming() : slots), lost = open.length ? [] : here(taken())
+    const open = here(view === 'own' ? upcoming() : slots), lost = here(taken())
+    // A time that is gone can be touched to see when it came and went; alone on a day it tells right away.
+    if (!lost.includes(opened)) opened = open.length ? undefined : lost[0]
+    const p = opened && d.periods.find(p => p.slot === opened && p.gone)
     put('#day','<h2>'+long(chosen)+'</h2><ul>'+open.map(s => view === 'own' ? row(s,'own','geboekt') : fits(s) ? row(s,'fit','past bij u') : row(s,'other','past niet')).join('')
-      +lost.map(s => row(s,'gone','al weg')).join('')+'</ul>'+(lost.length ? '<p>'+(lost.length === 1 ? 'Deze was beschikbaar, maar is nu weg.' : 'Deze waren beschikbaar, maar zijn nu weg.')+'</p>' : '')
+      +lost.map(s => '<li class="gone"><button data-gone="'+s+'" aria-pressed="'+(s === opened)+'" aria-label="'+timeOf(s)+' al weg">'+timeOf(s)+'</button></li>').join('')+'</ul>'
+      +(p ? '<p class="story"><span>Beschikbaar <b>'+(p.cut ? 'al langer' : brief(p.first))+'</b></span><span>Weg <b>'+(dateOf(p.gone) === dateOf(p.first) && !p.cut ? hour(p.gone) : brief(p.gone))+'</b></span></p>' : '')
       +(view === 'own' ? '<a class="add" href="agenda/'+chosen+'.ics" title="'+adding(open.length)+'" aria-label="'+adding(open.length)+'"></a>' : ''))
   } else put('#day',jump || none)
   point()
@@ -336,8 +347,14 @@ document.onclick = async e => {
     e.preventDefault()
     return toChecks()
   }
+  // "Al weg" in the legend shows the first day with such a time.
+  if (d && gone().length && e.target.closest('.legend .gone')) { opened = gone()[0]; return show('free',dayOf(opened)) }
   // A computer only downloads the file; a phone opens its calendar by itself.
-  if (e.target.closest('.add') && matchMedia('(hover:hover)').matches) toast('Open het bestand om dit in uw agenda te zetten')
+  if (e.target.closest('.add')) {
+    localStorage.setItem('div-hint','gezien')
+    document.body.classList.remove('hint')
+    if (matchMedia('(hover:hover)').matches) toast('Open het bestand om dit in uw agenda te zetten')
+  }
   const b = e.target.closest('button')
   if (!b || !d && b.id !== 'logout') return
   const x = b.dataset, a = d?.config.alerts || {}
@@ -356,6 +373,7 @@ document.onclick = async e => {
   // With nothing open, the same day again closes it.
   if (x.day) b.matches('.dim') ? show(view === 'own' ? 'free' : 'own',x.day) : show(view,x.day === chosen && !first() ? null : x.day)
   if (x.look !== undefined) ask()
+  if (x.gone) { opened = opened === x.gone ? undefined : x.gone; renderDay(free()) }
   if (b.id === 'alerts') { help = a.on ? '' : 'alerts'; change(c => ({action:'alerts',on:!c.alerts?.on})) }
   if (b.id === 'auto') { help = d.config.auto ? '' : 'auto'; change(c => ({action:'auto',on:!c.auto})) }
   if (x.trial !== undefined) change(() => ({action:'alerts',on:true}),'Het proefbericht komt eraan')

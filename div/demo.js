@@ -29,7 +29,7 @@ function monday(now=Date.now()/1000) {
 const full = ['?onbeschikbaar','?volboekt'].includes(location.search)
 // build.sh makes the calendar files for these days.
 const booked = now => [plus(monday(now),-7)+'T15:00',plus(monday(now),-7)+'T15:10',plus(monday(now),3)+'T15:30']
-const settings = () => ({...START, ...JSON.parse(localStorage.getItem(KEY)), bookings:booked()})
+const settings = () => ({...START, ...JSON.parse(localStorage.getItem(KEY)), bookings:booked(), booked_at:Date.parse(slot(plus(local(Date.now()/1000).slice(0,10),-6),'14:20'))/1000})
 
 // The same choice as preferences.select() and ranked().
 function ranked(group, room, wanted) {
@@ -98,14 +98,13 @@ function checks(now, booked=false) {
   return rows
 }
 // The same bookkeeping as history.summary().
-function summary(rows) {
+function summary(rows, since=0) {
   const active = {}, previous = {}, periods = [], days = {}
-  let booked = null, idle = 0
+  let booked = null
   for (const row of rows) {
     if (!row.observed) continue
     const date = local(row.at).slice(0,10)
-    days[date] = (days[date] || 0)+1
-    idle = row.observed.length ? 0 : idle+1
+    if (row.at > since) days[date] = (days[date] || 0)+1
     for (const s of Object.keys(active))
       if ((row.full || row.coverage.includes(s.slice(0,10))) && !row.observed.includes(s) && row.at < Date.parse(s)/1000) { active[s].gone = row.at; delete active[s] }
     for (const s of row.observed) {
@@ -116,7 +115,7 @@ function summary(rows) {
     if (row.full) booked = row.at
   }
   const spans = periods.filter(p => p.gone).map(p => (p.last-p.first)/60).sort((a,b) => a-b), n = spans.length
-  return {count:rows.length, since:rows[0].at, runs:rows.slice(-100).reverse(), days, idle, periods:periods.reverse(),
+  return {count:rows.length, since:rows[0].at, runs:rows.slice(-100).reverse(), days, periods:periods.reverse(),
     median:n ? (spans[Math.floor((n-1)/2)]+spans[Math.floor(n/2)])/2 : null, closed:n, censored:Object.keys(active).length}
 }
 // A look on request takes a moment, and is possible once an hour.
@@ -125,9 +124,12 @@ const WAIT = 3
 function info(now=Date.now()/1000) {
   const rows = checks(now, full).filter(r => r.at <= asked || r.at > asked+1800), config = settings()
   if (asked && now >= asked+WAIT) rows.splice(rows.filter(r => r.at <= asked).length,0,{...rows.at(-1), at:Math.floor(asked)})
+  const past = summary(rows,config.booked_at)
+  // The busiest page there can be: every kind on one day, and a counter on each day around it.
+  if (location.search === '?alles') for (let n = -14; n < 9; n++) past.days[plus(monday(),n)] = 24
   const last = rows.at(-1), look = now < asked+WAIT ? 'busy' : now < asked+HOUR ? 'wait' : 'ready'
   return {state:{...last, checked:last.at, success:last.at, asked}, look, config, form:null, url:AGENDA, choices:select(last.observed,config,now),
-    due:Math.ceil((Math.max(now+1,last.at+24/config.looks*HOUR-1800)-1020)/HOUR)*HOUR+1020, limits:LIMITS, ...summary(rows)}
+    due:Math.ceil((Math.max(now+1,last.at+24/config.looks*HOUR-1800)-1020)/HOUR)*HOUR+1020, limits:LIMITS, ...past}
 }
 
 function valid(c) {
@@ -159,5 +161,7 @@ window.fetch = async (url, options={}) => {
   const status = save(JSON.parse(options.body))
   return answer({}, status)
 }
+// The hint comes back on every visit, so it can be tried again.
+localStorage.removeItem('div-hint')
 window.demo = {booked, select, summary, checks, info, valid}
 })()
