@@ -269,7 +269,7 @@ function renderDay(slots) {
       +lost.map(s => row(s,'gone','al weg')).join('')+'</ul>'
       +'<div class="foot"><div id="story"></div><div id="order"></div></div>'+(view === 'own' ? '<a class="add" href="agenda/'+chosen+'.ics" title="'+adding(open.length)+'" aria-label="'+adding(open.length)+'"></a>' : ''))
     for (const b of card.querySelectorAll('[data-time]')) b.setAttribute('aria-pressed',picks.includes(b.dataset.time) || b.dataset.time === opened)
-    tell('#order',d.booking && picks.length ? '<button class="book '+(picks.every(fits) ? 'fit' : 'other')+'" data-book="'+picks.join(' ')+'">'+(picks.length > 1 ? 'Boek deze '+picks.length : 'Boek afspraak')+'</button>' : '',fresh)
+    tell('#order',d.booking && picks.length ? '<button class="book" data-book="'+picks.join(' ')+'">'+(picks.length > 1 ? 'Boek deze '+picks.length : 'Boek afspraak')+'</button>' : '',fresh)
     // One short line: since when, or from when until when. After more than a day the dates are enough; the log has the hours.
     const date = t => brief(t).slice(0,-6)
     tell('#story',!p ? '' : '<button class="story'+(p.gone ? ' lost' : '')+'" data-log="'+opened+'" title="Tonen in het logboek">'
