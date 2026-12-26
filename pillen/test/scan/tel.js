@@ -156,7 +156,7 @@ const COUNT=new RegExp(`(?:^|[^\\d.,])(\\d{1,3})(?:\\s?[x×]\\s?(\\d{1,3}))?\\s?
 const USUAL=new Set([7,10,14,15,20,21,24,28,30,40,42,48,50,56,60,84,90,98,100,112,120,126,168,180,200]);
 const NOISE=/klant|pati[eë]nt|cli[eë]nt|\barts\b|\bdr\b|dokter|m[ée]decin|apothe|pharmac(?!e)|datum|\bdate\b|\bexp\b|\blot\b|\bch\b|batch|oraal|oral|gebruik|usage|einnehmen|bijsluiter|notice|lees |lire|lesen|buiten|bereik|zicht|kinderen|enfants|kinder|bewaren|conserver|lagern|vergunning|houder|titulaire|www\.|https?|@|\btel\b|\bb-\d{4}|\bcnk\b|\bean\b|\bpc\b|\bsn\b|\bgtin|voorschrift|prescription|hulpstof|bevat|contient|enthält|dosis|dagelijks|per dag|par jour|maaltijd|ochtend|avond|middag|stofnaam|via de mond/i;
 const PLAIN=new RegExp(`^(?:${KIND}|filmomhulde|omhulde|pellicul[ée]s?|harde?|dures?|retard|verlengde|afgifte|lib[ée]ration|prolong[ée]e|maagsapresistente|gastro-?r[ée]sistants?|bruis|[\\s\\d./,()x×-])+$`,"i");
-const nice=s=>s.replace(/[®™°•|"_*]/g," ").replace(/\s+/g," ").replace(/^[\s.,:;/-]+|[\s.,:;/(-]+$/g,"").split(" ").map(w=>/^[A-ZÀ-Ý]{4,}$/.test(w)?w[0]+w.slice(1).toLowerCase():w).join(" ");
+export const nice=s=>s.replace(/[®™°•|"_*]/g," ").replace(/\s+/g," ").replace(/^[\s.,:;/-]+|[\s.,:;/(-]+$/g,"").split(" ").map(w=>/^[A-ZÀ-Ý]{4,}$/.test(w)?w[0]+w.slice(1).toLowerCase():w).join(" ");
 export function guess(lines){
   let n=0,by=null;
   const take=(v,l,s)=>{if(v>=5&&v<=400&&(!by||s>by.s)){n=v;by={s,l}}};
