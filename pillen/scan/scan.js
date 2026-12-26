@@ -1,5 +1,5 @@
 // De schermen van de scanner: eerst de doos (naam en aantal), dan de blaadjes (hoeveel pillen per blaadje en samen).
-import{prepare,open,count,read,guess,nice,rect,canvas,onload,DOUBT}from"./tel.js?v=302a5f75a7";
+import{prepare,open,count,read,guess,nice,rect,canvas,onload,DOUBT}from"./tel.js?v=2bae8636b2";
 const CAM='<svg class="ic" viewBox="0 0 24 24"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.2l1.5-2.2h5.6L16.3 7h2.2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="13" r="3.4"/></svg>';
 const CSS=`#scan{position:fixed;inset:0;z-index:40;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:var(--bg);color:var(--ink);animation:scan-in .34s cubic-bezier(.3,.85,.25,1)}
 @keyframes scan-in{from{transform:translateY(40px);opacity:0}}

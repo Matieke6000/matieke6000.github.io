@@ -1,5 +1,5 @@
 // Telt pillen op een foto en leest de tekst op een doos. Alles gebeurt op het toestel zelf: er gaat geen foto naar buiten.
-const BASE=new URL(".",import.meta.url).href,STORE="pillen-scan-383a7a4a8f";
+const BASE=new URL(".",import.meta.url).href,STORE="pillen-scan-17b9258e61";
 const WASM="ort-wasm-simd-threaded.wasm",SIZE={"tel.onnx":1973e3,"zoek.onnx":4963e3,"lees.onnx":6095e3,[WASM]:14849e3};
 let ort,letters="";const sessions={},busy={};
 
@@ -87,6 +87,22 @@ function group(P,{o,w,h,n}){   // which pockets sit on the same strip: no edge i
   for(;;){let best=CUT.v,x=-1,y=-1;for(let i=0;i<G.length;i++)for(let j=0;j<i;j++){const m=mean(G[i],G[j]);if(m<best){best=m;x=i;y=j}}if(x<0)break;G[y]=G[y].concat(G[x]);G.splice(x,1)}
   return G.map(g=>g.map(i=>P[i]));
 }
+/* Pills on one strip have the same colour. When they are clearly coloured, a "pill" without that colour is an empty pocket you look through,
+   and a pocket that does have it is no empty one. Strips with the same pills on the same photo help each other. What changes gets the orange ring. */
+function colours(src,G){
+  const all=G.flatMap(g=>g.pills),N=24,c=canvas(N*all.length,N),t=c.getContext("2d",{willReadFrequently:true}),lin=v=>(v/=255)>.04045?((v+.055)/1.055)**2.4:v/12.92,f=v=>v>.008856?Math.cbrt(v):7.787*v+16/116;
+  all.forEach((p,i)=>t.drawImage(src,p.x-p.r*1.8,p.y-p.r*1.8,p.r*3.6,p.r*3.6,N*i,0,N,N));const D=t.getImageData(0,0,c.width,N).data,tint=new Map(),round=new Map();
+  all.forEach((p,i)=>{const S=[[0,0,0],[0,0,0]];   // the middle of the pocket, and the sheet around it
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++){const e=Math.hypot(x-11.5,y-11.5)/N*3.6,s=S[e<.55?0:e>1.45&&e<1.8?1:2];if(!s)continue;const k=(y*c.width+N*i+x)*4,R=lin(D[k]),V=lin(D[k+1]),B=lin(D[k+2]),Y=f(.2126*R+.7152*V+.0722*B);s[0]+=500*(f((.4124*R+.3576*V+.1805*B)/.9505)-Y);s[1]+=200*(Y-f((.0193*R+.1192*V+.9505*B)/1.089));s[2]++}
+    tint.set(p,S[0].map(v=>v/S[0][2]));round.set(p,S[1].map(v=>v/S[1][2]))});
+  const size=p=>Math.hypot(...tint.get(p)),off=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]),mid=(l,m)=>[0,1].map(i=>median(l.map(p=>m.get(p)[i]))),sure=p=>p.full&&p.sure>.5&&size(p)>28;
+  for(const g of G){
+    let ref=g.pills.filter(sure);if(ref.length<2){const near=g.pills.filter(p=>size(p)>28);ref=all.filter(p=>sure(p)&&near.some(q=>off(tint.get(q),tint.get(p))<16))}
+    if(ref.length<2)continue;const pill=mid(ref,tint),C=Math.hypot(...pill);
+    if(off(mid(g.pills,round),pill)<C*.45||median(ref.map(p=>off(tint.get(p),pill)))>C*.22)continue;   // a coloured sheet, or pills in two colours: then this says nothing
+    for(const p of g.pills){const d=off(tint.get(p),pill),v=size(p);if(p.full&&p.sure<.75&&v<C*.55&&d>C*.5){p.full=false;p.sure=.2}else if(!p.full&&p.sure<.6&&d<C*.35){p.full=true;p.sure=.2}}
+  }
+}
 export const DOUBT=.35;   // full and empty closer together than this: ask the person to look
 export const CUT={least:.4,v:1.2,own:.3,edge:1.5,vote:1,most:2.7,far:0};   // tried out on drawn and real photos
 export async function count(src){
@@ -99,7 +115,7 @@ export async function count(src){
   // then carefully, with the pockets in the size the model knows best
   const long=Math.max(192,Math.min(1024,up32(Math.max(box.w,box.h)*12/r))),v=await look(src,box,long),P=peaks(v);
   const sure=g=>g.reduce((a,p)=>a+p.score,0)/g.length,G=group(P,v).filter(g=>sure(g)>(g.length>2?.45:g.length>1?.54:.62)).map(g=>({pills:g.map(({x,y,r,full,score,sure})=>({x,y,r,full,score,sure})),r:median(g.map(p=>p.r)),sure:sure(g)}));
-  if(!G.length)return G;
+  if(!G.length)return G;colours(src,G);
   // what lies small in the background does not count, until you tap it
   const main=G.reduce((a,b)=>b.pills.length*b.r*b.r>a.pills.length*a.r*a.r?b:a);for(const g of G){const k=g.r/main.r;if(k<.58||k<.75&&(g.pills.length<2||g.sure<main.sure*.85))g.off=true;g.near=k>.45&&g.pills.length>2}
   return G.sort((a,b)=>b.pills.length-a.pills.length);
