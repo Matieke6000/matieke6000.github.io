@@ -1,5 +1,5 @@
 // De schermen van de scanner: eerst de doos (naam en aantal), dan de blaadjes (hoeveel pillen per blaadje en samen).
-import{prepare,open,count,read,guess,rect,canvas,onload,DOUBT}from"./tel.js?v=39a2c61acf";
+import{prepare,open,count,read,guess,rect,canvas,onload,DOUBT}from"./tel.js?v=98cdbee800";
 const CAM='<svg class="ic" viewBox="0 0 24 24"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.2l1.5-2.2h5.6L16.3 7h2.2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="13" r="3.4"/></svg>';
 const CSS=`#scan{position:fixed;inset:0;z-index:40;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:var(--bg);color:var(--ink);animation:scan-in .34s cubic-bezier(.3,.85,.25,1)}
 @keyframes scan-in{from{transform:translateY(40px);opacity:0}}
@@ -110,9 +110,14 @@ export function start({box=true,done}){
       if(!g.off)for(const p of g.pills){const q=Math.max(4.5*u,Math.min(p.r*.42,9*u));h+=p.full?`<circle cx="${p.x}" cy="${p.y}" r="${q}" fill="#0a84ff" stroke="${ring(p)}" stroke-width="${(unsure(p)?3:1.8)*u}"/>`:`<circle cx="${p.x}" cy="${p.y}" r="${q}" fill="rgba(0,0,0,.45)" stroke="${ring(p)}" stroke-width="${(unsure(p)?3:1.8)*u}"/>`}
       const ends=[[1,w],[-1,w]].map(([d,l])=>[b.x+c*d*(l/2+13*u),b.y+z*d*(l/2+13*u)]),far=e=>Math.min(e[0]-v.x,v.x+v.w-e[0],e[1]-v.y,v.y+v.h-e[1]);let e=far(ends[1])>=far(ends[0])-20*u?ends[1]:ends[0];
       e=[Math.min(v.x+v.w-19*u,Math.max(v.x+19*u,e[0])),Math.min(v.y+v.h-17*u,Math.max(v.y+17*u,e[1]))];
-      for(let k=0;k<6;k++){const o=tags.find(q=>Math.abs(q[0]-e[0])<34*u&&Math.abs(q[1]-e[1])<30*u);if(!o)break;e=[e[0],Math.min(v.y+v.h-17*u,o[1]+31*u)]}
-      tags.push(e);const n=g.pills.filter(p=>p.full).length;g.tag=e;
-      top+=`<g transform="translate(${e[0]} ${e[1]}) scale(${u})"><rect x="-17" y="-14" width="34" height="28" rx="14" fill="${g.off?"#555":"#fff"}"/><text text-anchor="middle" y="6" font-size="17" font-weight="700" style="fill:${g.off?"#fff":"#0a0a0c"}"${g.off?' text-decoration="line-through"':""}>${n}</text></g>`;
+      tags.push({g,e,at:[...e],n:g.pills.filter(p=>p.full).length});
+    });
+    // the numbers: from top to bottom next to their own strip, never on top of each other, with a line if they had to move
+    tags.sort((a,b)=>a.e[1]-b.e[1]).forEach((t,i)=>{
+      const low=v.y+v.h-15*u,hit=()=>tags.slice(0,i).find(o=>Math.abs(o.e[0]-t.e[0])<35*u&&Math.abs(o.e[1]-t.e[1])<28.5*u);let o;
+      for(let k=0;k<9&&(o=hit());k++)if(o.e[1]+29*u<=low)t.e[1]=o.e[1]+29*u;else t.e=[t.e[0]+(t.e[0]>v.x+v.w/2?-36:36)*u,t.at[1]];
+      t.g.tag=t.e;const off=t.g.off;if(Math.hypot(t.e[0]-t.at[0],t.e[1]-t.at[1])>9*u)top=`<path d="M${t.at} L${t.e}" stroke="#fff" stroke-width="${2*u}" opacity=".9"/>`+top;
+      top+=`<g data-g="${s.strips.indexOf(t.g)}" transform="translate(${t.e[0]} ${t.e[1]}) scale(${u})"><rect x="-17" y="-14" width="34" height="28" rx="14" fill="${off?"#555":"#fff"}"/><text text-anchor="middle" y="6" font-size="17" font-weight="700" style="fill:${off?"#fff":"#0a0a0c"}"${off?' text-decoration="line-through"':""}>${t.n}</text></g>`;
     });
     s.svg.innerHTML=h+top;const t=s.strips.filter(g=>!g.off&&g.pills.length),n=t.reduce((a,g)=>a+g.pills.filter(p=>p.full).length,0);s.svg.setAttribute("aria-label",`${words(t.length,"blaadje","blaadjes")}: ${t.map(g=>g.pills.filter(p=>p.full).length).join(", ")} pillen`);
     let f=s.el.querySelector(".under");if(!f){f=document.createElement("div");f.className="under";f.style.cssText="display:grid;gap:8px";s.el.appendChild(f)}
