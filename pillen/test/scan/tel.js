@@ -1,5 +1,5 @@
 // Telt pillen op een foto en leest de tekst op een doos. Alles gebeurt op het toestel zelf: er gaat geen foto naar buiten.
-const BASE=new URL(".",import.meta.url).href,STORE="pillen-scan-24ed0a5e1a";
+const BASE=new URL(".",import.meta.url).href,STORE="pillen-scan-383a7a4a8f";
 const WASM="ort-wasm-simd-threaded.wasm",SIZE={"tel.onnx":1973e3,"zoek.onnx":4963e3,"lees.onnx":6095e3,[WASM]:14849e3};
 let ort,letters="";const sessions={},busy={};
 
@@ -60,11 +60,10 @@ async function look(src,box,long){   // -> what the model sees in this part of t
   for(let c=0;c<6;c++)for(let i=0;i<n;i++){const u=a[c*n+i],v=b[c*n+n-1-i];o[c*n+i]=c<2||c===3?(sig(u)+sig(v))/2:c===2?(u+v)/2:(u-v)/2}
   return{o,w,h,n,sx:box.w/w,sy:box.h/h,box,long};
 }
-const LEAST=.4;
 function peaks({o,w,h,n,sx,sy,box}){
   const s=new Float32Array(n),L=[];for(let i=0;i<n;i++)s[i]=Math.max(o[i],o[n+i]);
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-    const i=y*w+x,v=s[i];if(v<LEAST)continue;let top=true,X=0,Y=0,S=0;
+    const i=y*w+x,v=s[i];if(v<CUT.least)continue;let top=true,X=0,Y=0,S=0;
     for(let b=-1;b<2;b++)for(let a=-1;a<2;a++){const p=x+a,q=y+b;if(p<0||q<0||p>=w||q>=h)continue;const u=s[q*w+p];if(u>v||u===v&&q*w+p<i)top=false;X+=u*p;Y+=u*q;S+=u}
     if(!top)continue;
     const r=Math.exp(o[2*n+i])/4;   // in cells
@@ -88,7 +87,8 @@ function group(P,{o,w,h,n}){   // which pockets sit on the same strip: no edge i
   for(;;){let best=CUT.v,x=-1,y=-1;for(let i=0;i<G.length;i++)for(let j=0;j<i;j++){const m=mean(G[i],G[j]);if(m<best){best=m;x=i;y=j}}if(x<0)break;G[y]=G[y].concat(G[x]);G.splice(x,1)}
   return G.map(g=>g.map(i=>P[i]));
 }
-export const CUT={v:1,own:.5,edge:1.5,vote:.7,most:1.9,far:.12};   // tried out on drawn and real photos
+export const DOUBT=.35;   // full and empty closer together than this: ask the person to look
+export const CUT={least:.4,v:1.2,own:.3,edge:1.5,vote:1,most:2.7,far:0};   // tried out on drawn and real photos
 export async function count(src){
   const all={x:0,y:0,w:src.width,h:src.height},big=Math.max(all.w,all.h);
   // first a quick look in three sizes, to find out where the strips are and how large the pockets are
@@ -98,10 +98,10 @@ export async function count(src){
   const r=median(best.P.map(p=>p.r)),xs=best.P.map(p=>p.x),ys=best.P.map(p=>p.y),m=r*4.5,x=Math.max(0,Math.min(...xs)-m),y=Math.max(0,Math.min(...ys)-m),box={x,y,w:Math.min(all.w,Math.max(...xs)+m)-x,h:Math.min(all.h,Math.max(...ys)+m)-y};
   // then carefully, with the pockets in the size the model knows best
   const long=Math.max(192,Math.min(1024,up32(Math.max(box.w,box.h)*12/r))),v=await look(src,box,long),P=peaks(v);
-  const sure=g=>g.reduce((a,p)=>a+p.score,0)/g.length,G=group(P,v).filter(g=>sure(g)>(g.length>2?.45:g.length>1?.54:.62)).map(g=>({pills:g.map(({x,y,r,full,score,sure})=>({x,y,r,full,score,sure})),r:median(g.map(p=>p.r))}));
+  const sure=g=>g.reduce((a,p)=>a+p.score,0)/g.length,G=group(P,v).filter(g=>sure(g)>(g.length>2?.45:g.length>1?.54:.62)).map(g=>({pills:g.map(({x,y,r,full,score,sure})=>({x,y,r,full,score,sure})),r:median(g.map(p=>p.r)),sure:sure(g)}));
   if(!G.length)return G;
   // what lies small in the background does not count, until you tap it
-  const main=G.reduce((a,b)=>b.pills.length*b.r*b.r>a.pills.length*a.r*a.r?b:a);for(const g of G)if(g.r<main.r*.62)g.off=true;
+  const main=G.reduce((a,b)=>b.pills.length*b.r*b.r>a.pills.length*a.r*a.r?b:a);for(const g of G){const k=g.r/main.r;if(k<.58||k<.75&&(g.pills.length<2||g.sure<main.sure*.85))g.off=true;g.near=k>.45&&g.pills.length>2}
   return G.sort((a,b)=>b.pills.length-a.pills.length);
 }
 

@@ -1,5 +1,5 @@
 // De schermen van de scanner: eerst de doos (naam en aantal), dan de blaadjes (hoeveel pillen per blaadje en samen).
-import{prepare,open,count,read,guess,rect,canvas,onload}from"./tel.js?v=4b526f9ced";
+import{prepare,open,count,read,guess,rect,canvas,onload,DOUBT}from"./tel.js?v=39a2c61acf";
 const CAM='<svg class="ic" viewBox="0 0 24 24"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.2l1.5-2.2h5.6L16.3 7h2.2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="13" r="3.4"/></svg>';
 const CSS=`#scan{position:fixed;inset:0;z-index:40;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:var(--bg);color:var(--ink);animation:scan-in .34s cubic-bezier(.3,.85,.25,1)}
 @keyframes scan-in{from{transform:translateY(40px);opacity:0}}
@@ -21,10 +21,10 @@ const CSS=`#scan{position:fixed;inset:0;z-index:40;display:grid;grid-template-ro
 #scan .pic canvas{display:block;width:100%;height:auto;max-height:58vh;object-fit:contain}
 #scan .pic svg{position:absolute;inset:0;width:100%;height:100%;touch-action:manipulation;-webkit-user-select:none;user-select:none}
 #scan .busy canvas{opacity:.55}
-#scan .bar{position:absolute;left:16px;right:16px;bottom:16px;padding:12px 14px;border-radius:18px;background:var(--glass);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);font-size:.9375rem;font-weight:600;line-height:1.3;display:grid;gap:8px}
-#scan .bar i{display:block;height:4px;border-radius:2px;background:var(--fill);overflow:hidden}
-#scan .bar i::after{content:"";display:block;height:100%;width:35%;border-radius:2px;background:var(--accent);animation:scan-bar 1.1s ease-in-out infinite alternate}
-#scan .bar i.pct::after{animation:none;width:var(--w);transition:width .2s}
+#scan .load_{position:absolute;left:16px;right:16px;bottom:16px;padding:12px 14px;border-radius:18px;background:var(--glass);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);font-size:.9375rem;font-weight:600;line-height:1.3;display:grid;gap:8px}
+#scan .load_ i{display:block;height:4px;border-radius:2px;background:var(--fill);overflow:hidden}
+#scan .load_ i::after{content:"";display:block;height:100%;width:35%;border-radius:2px;background:var(--accent);animation:scan-bar 1.1s ease-in-out infinite alternate}
+#scan .load_ i.pct::after{animation:none;width:var(--w);transition:width .2s}
 @keyframes scan-bar{from{transform:translateX(-10%)}to{transform:translateX(200%)}}
 #scan .note{color:var(--muted);font-size:.875rem;line-height:1.4;padding:0 4px}#scan .note.bad{color:var(--bad);font-weight:600}
 #scan .rows input{min-width:0}
@@ -38,7 +38,7 @@ const CSS=`#scan{position:fixed;inset:0;z-index:40;display:grid;grid-template-ro
 #scan .drop{color:var(--bad)}
 #scan .sum{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}#scan .sum b{font:700 2.125rem/1 var(--round);letter-spacing:-.02em}#scan .sum span{color:var(--muted);font-size:.9375rem}
 #scan .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}#scan .two>*{padding:0 8px}
-@media (prefers-reduced-motion:reduce){#scan,#scan .bar i::after{animation:none}}`;
+@media (prefers-reduced-motion:reduce){#scan,#scan .load_ i::after{animation:none}}`;
 const NS="http://www.w3.org/2000/svg",esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const words=(n,a,b)=>`${n} ${n===1?a:b}`;
 const shoot=(text,main,many,lib)=>`<label class="pillbtn shot${main?" main":""}">${lib?"":CAM}<span>${text}</span><input type="file" accept="image/*"${lib?"":' capture="environment"'}${many?" multiple":""}></label>`;
@@ -52,10 +52,10 @@ export function start({box=true,done}){
   const close=r=>{alive=false;onload(null);el.remove();removeEventListener("keydown",key,true);if(back&&back.isConnected)back.focus({preventScroll:true});if(r)done(r)};
   const key=e=>{if(e.key==="Escape"){e.stopPropagation();close()}};addEventListener("keydown",key,true);
   const total=()=>{let full=0,empty=0,strips=0;for(const s of shots)for(const g of s.strips||[]){if(g.off||!g.pills.length)continue;const k=s.times;strips+=k;for(const p of g.pills)p.full?full+=k:empty+=k}return{full,empty,strips}};
-  onload((done,all)=>{const i=$(".bar i"),t=$(".bar span");if(!i)return;if(done<all){i.className="pct";i.style.setProperty("--w",Math.max(3,done/all*100)+"%");t.textContent=`Eerste keer: scanner ophalen, ${Math.round(done/1e6)} van ${Math.round(all/1e6)} MB`}else{i.className="";t.textContent=t.dataset.t}});
+  onload((done,all)=>{const i=$(".load_ i"),t=$(".load_ span");if(!i)return;if(done<all){i.className="pct";i.style.setProperty("--w",Math.max(3,done/all*100)+"%");t.textContent=`Eerste keer: scanner ophalen, ${Math.round(done/1e6)} van ${Math.round(all/1e6)} MB`}else{i.className="";t.textContent=t.dataset.t}});
   const pic=c=>{const d=document.createElement("div");d.className="pic";d.appendChild(c);return d};
-  const wait=(d,text)=>{d.classList.add("busy");d.insertAdjacentHTML("beforeend",`<div class="bar" role="status"><span data-t="${text}">${text}</span><i></i></div>`)};
-  const ready=d=>{d.classList.remove("busy");const b=d.querySelector(".bar");if(b)b.remove()};
+  const wait=(d,text)=>{d.classList.add("busy");d.insertAdjacentHTML("beforeend",`<div class="load_" role="status"><span data-t="${text}">${text}</span><i></i></div>`)};
+  const ready=d=>{d.classList.remove("busy");const b=d.querySelector(".load_");if(b)b.remove()};
   const why=e=>navigator.onLine===false||/Failed to fetch|Load failed|import|\d{3}$/.test(e.message)?"De scanner kon niet geladen worden. Kijk of je internet hebt en probeer opnieuw.":e.message==="foto"?"Deze foto kan niet geopend worden. Probeer een andere.":"Dat lukte niet. Probeer nog een foto.";
 
   /* ---------- the box ---------- */
@@ -95,18 +95,19 @@ export function start({box=true,done}){
     }
   }
   function frame(s){   // show the part of the photo with the strips, so they are as large as possible
-    const all=s.strips.filter(g=>!g.off).flatMap(g=>g.pills),W=s.src.width,H=s.src.height;s.r=all.length?all.map(p=>p.r).sort((a,b)=>a-b)[all.length>>1]:W/20;let x=0,y=0,X=W,Y=H;
+    const seen=s.strips.filter(g=>!g.off||g.near),all=seen.flatMap(g=>g.pills),W=s.src.width,H=s.src.height;const own=s.strips.filter(g=>!g.off).flatMap(g=>g.pills);s.r=own.length?own.map(p=>p.r).sort((a,b)=>a-b)[own.length>>1]:W/20;let x=0,y=0,X=W,Y=H;
     if(all.length){const m=s.r*3.2;x=Math.max(0,Math.min(...all.map(p=>p.x))-m);y=Math.max(0,Math.min(...all.map(p=>p.y))-m);X=Math.min(W,Math.max(...all.map(p=>p.x))+m);Y=Math.min(H,Math.max(...all.map(p=>p.y))+m)}
     s.view={x,y,w:X-x,h:Y-y};const k=Math.min(1,1400/Math.max(s.view.w,s.view.h)),c=canvas(s.view.w*k,s.view.h*k);c.getContext("2d").drawImage(s.src,x,y,s.view.w,s.view.h,0,0,c.width,c.height);s.pic.replaceChildren(c);
     const v=document.createElementNS(NS,"svg");v.setAttribute("viewBox",`${x} ${y} ${s.view.w} ${s.view.h}`);v.setAttribute("role","img");s.pic.appendChild(v);s.svg=v;s.keep=s.src;s.src={width:W,height:H};s.keep=null;
     v.addEventListener("click",e=>tap(s,e));
   }
+  const unsure=p=>p.sure<DOUBT,ring=p=>unsure(p)?"#ff9500":"#fff";
   function paint(s){
     const v=s.view,shown=s.pic.clientWidth||360,u=Math.max(v.w/shown,v.h/(s.pic.clientHeight||shown));s.u=u;let h="",top="";const tags=[];
     s.strips.forEach((g,i)=>{
       if(!g.pills.length)return;const b=rect(g.pills.map(p=>[p.x,p.y])),m=s.r*2.3,c=Math.cos(b.a),z=Math.sin(b.a),w=b.w+m*1.25,t=b.h+m*1.25;
       h+=`<rect x="${-w/2}" y="${-t/2}" width="${w}" height="${t}" rx="${s.r*.7}" transform="translate(${b.x} ${b.y}) rotate(${b.a*180/Math.PI})" fill="${g.off?"rgba(0,0,0,.55)":"none"}" stroke="${g.off?"#aaa":"#fff"}" stroke-width="${2*u}" opacity=".9"/>`;
-      if(!g.off)for(const p of g.pills){const q=Math.max(4.5*u,Math.min(p.r*.42,9*u));h+=p.full?`<circle cx="${p.x}" cy="${p.y}" r="${q}" fill="#0a84ff" stroke="#fff" stroke-width="${1.8*u}"/>`:`<circle cx="${p.x}" cy="${p.y}" r="${q}" fill="rgba(0,0,0,.45)" stroke="#fff" stroke-width="${1.8*u}"/>`}
+      if(!g.off)for(const p of g.pills){const q=Math.max(4.5*u,Math.min(p.r*.42,9*u));h+=p.full?`<circle cx="${p.x}" cy="${p.y}" r="${q}" fill="#0a84ff" stroke="${ring(p)}" stroke-width="${(unsure(p)?3:1.8)*u}"/>`:`<circle cx="${p.x}" cy="${p.y}" r="${q}" fill="rgba(0,0,0,.45)" stroke="${ring(p)}" stroke-width="${(unsure(p)?3:1.8)*u}"/>`}
       const ends=[[1,w],[-1,w]].map(([d,l])=>[b.x+c*d*(l/2+13*u),b.y+z*d*(l/2+13*u)]),far=e=>Math.min(e[0]-v.x,v.x+v.w-e[0],e[1]-v.y,v.y+v.h-e[1]);let e=far(ends[1])>=far(ends[0])-20*u?ends[1]:ends[0];
       e=[Math.min(v.x+v.w-19*u,Math.max(v.x+19*u,e[0])),Math.min(v.y+v.h-17*u,Math.max(v.y+17*u,e[1]))];
       for(let k=0;k<6;k++){const o=tags.find(q=>Math.abs(q[0]-e[0])<34*u&&Math.abs(q[1]-e[1])<30*u);if(!o)break;e=[e[0],Math.min(v.y+v.h-17*u,o[1]+31*u)]}
@@ -116,7 +117,7 @@ export function start({box=true,done}){
     s.svg.innerHTML=h+top;const t=s.strips.filter(g=>!g.off&&g.pills.length),n=t.reduce((a,g)=>a+g.pills.filter(p=>p.full).length,0);s.svg.setAttribute("aria-label",`${words(t.length,"blaadje","blaadjes")}: ${t.map(g=>g.pills.filter(p=>p.full).length).join(", ")} pillen`);
     let f=s.el.querySelector(".under");if(!f){f=document.createElement("div");f.className="under";f.style.cssText="display:grid;gap:8px";s.el.appendChild(f)}
     f.innerHTML=!t.length?`<p class="note bad">Ik zie hier geen pillen. Tik op elke pil om ze zelf aan te duiden, of neem een nieuwe foto met meer licht.</p>`
-      :`${t.length===1?`<div class="many"><span>Hoeveel blaadjes met ${words(n,"pil","pillen")}?</span><span class="step"><button type="button" data-t="-1" aria-label="Eén minder"${s.times<2?" disabled":""}>−</button><b>${s.times}</b><button type="button" data-t="1" aria-label="Eén meer">+</button></span></div>`:""}<p class="note">${t.length>1?`Per blaadje: ${t.map(g=>g.pills.filter(p=>p.full).length).join(" + ")} = ${n}. `:""}Klopt een stip niet? Tik erop: pil, leeg of weg. Tik op een gemiste pil om ze mee te tellen${s.strips.length>1?", of op een getal om dat blaadje over te slaan":""}.</p>`;
+      :`${t.length===1?`<div class="many"><span>Hoeveel blaadjes met ${words(n,"pil","pillen")}?</span><span class="step"><button type="button" data-t="-1" aria-label="Eén minder"${s.times<2?" disabled":""}>−</button><b>${s.times}</b><button type="button" data-t="1" aria-label="Eén meer">+</button></span></div>`:""}<p class="note">${t.length>1?`Per blaadje: ${t.map(g=>g.pills.filter(p=>p.full).length).join(" + ")} = ${n}. `:""}${t.some(g=>g.pills.some(unsure))?"Bij een oranje rand twijfel ik of er nog een pil in zit, kijk die na. ":""}Klopt een stip niet? Tik erop: pil, leeg of weg. Tik op een gemiste pil om ze mee te tellen${s.strips.length>1?", of op een getal om dat blaadje over te slaan":""}.</p>`;
     if(shots.length>1||!t.length)f.insertAdjacentHTML("beforeend",'<button type="button" class="link drop" data-s="drop">Deze foto weghalen</button>');f.onclick=e=>{
       const b=e.target.closest("button");if(!b)return;if(b.dataset.t){s.times=Math.max(1,Math.min(99,s.times+ +b.dataset.t));paint(s);sum()}
       if(b.dataset.s==="drop"){e.stopPropagation();shots.splice(shots.indexOf(s),1);s.el.remove();showStrips()}
@@ -126,8 +127,8 @@ export function start({box=true,done}){
     const m=s.svg.getScreenCTM().inverse(),x=e.clientX*m.a+m.e,y=e.clientY*m.d+m.f,u=s.u,far=g=>Math.hypot(g.tag[0]-x,g.tag[1]-y),g=s.strips.filter(g=>g.tag&&g.pills.length&&Math.abs(g.tag[0]-x)<22*u&&Math.abs(g.tag[1]-y)<22*u).sort((a,b)=>far(a)-far(b))[0];
     let near=null,home=null,best=1e9;for(const q of s.strips)for(const p of q.pills){const d=Math.hypot(p.x-x,p.y-y);if(d<best){best=d;near=p;home=q}}
     if(g&&best>8*u){g.off=!g.off;if(s.strips.length===1)g.off=false}
-    else if(near&&!home.off&&best<Math.max(s.r*1.05,Math.min(20*u,s.r*1.4))){if(near.full)near.full=false;else home.pills.splice(home.pills.indexOf(near),1)}
-    else{const p={x,y,r:s.r,full:true};if(near&&best<s.r*6)home.pills.push(p);else s.strips.push({pills:[p]})}
+    else if(near&&!home.off&&best<Math.max(s.r*1.05,Math.min(20*u,s.r*1.4))){near.sure=1;if(near.full)near.full=false;else home.pills.splice(home.pills.indexOf(near),1)}
+    else{const p={x,y,r:s.r,full:true,sure:1};if(near&&best<s.r*6)home.pills.push(p);else s.strips.push({pills:[p]})}
     if(s.strips.filter(g=>g.pills.length&&!g.off).length!==1)s.times=1;paint(s);sum();
   }
 
